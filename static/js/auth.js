@@ -2,6 +2,12 @@
   let currentAccountOwner = "";
   let userPreferences = {};
 
+  function updateHeaderAccountOwner() {
+    const label = document.getElementById("headerCurrentAccount");
+    label.textContent = currentAccountOwner;
+    label.hidden = !currentAccountOwner;
+  }
+
   async function loadLoginOwners() {
     const res = await fetch("/api/auth/owners");
     if (!res.ok) throw new Error("Namen konden niet worden geladen");
@@ -29,6 +35,7 @@
     }
 
     currentAccountOwner = data.owner || "";
+    updateHeaderAccountOwner();
     if (data.must_change_password) {
       showFirstLoginPasswordSetup();
       return false;
@@ -52,6 +59,7 @@
     if (res.ok) {
       const data = await res.json();
       currentAccountOwner = data.owner;
+      updateHeaderAccountOwner();
       document.getElementById("loginPasswordInput").value = "";
       document.getElementById("loginError").style.display = "none";
       if (data.must_change_password) {

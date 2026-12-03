@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261203-8" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261203-11" />
 </head>
 <body>
 
@@ -55,8 +55,9 @@
     <img src="/static/icons/logo.png" alt="" class="brand-logo" width="40" height="40" />
     <h1>EDH <span class="brand-accent">Playgroup</span></h1>
   </div>
-  <div style="display:flex; align-items:center; gap:10px;">
+  <div class="header-account-actions">
     <span style="font-size:0.95rem; color:var(--muted);" id="headerGameCount">0 Games</span>
+    <span id="headerCurrentAccount" class="header-current-account" hidden></span>
     <button type="button" class="small secondary" onclick="switchTab('settings')" style="margin-top:0;">⚙️ Instellingen</button>
   </div>
 </header>
@@ -423,9 +424,9 @@
 <script src="/static/js/decks.js?v=20261203-2"></script>
 <script src="/static/js/votes.js?v=20261203-3"></script>
 <script src="/static/js/games.js?v=20261203-2"></script>
-<script src="/static/js/stats.js?v=20261203-7"></script>
+<script src="/static/js/stats.js?v=20261203-9"></script>
 <script src="/static/js/random-deck-picker.js?v=20261123-4"></script>
-<script src="/static/js/auth.js?v=20261203-1"></script>
+<script src="/static/js/auth.js?v=20261203-3"></script>
 <script src="/static/js/bootstrap.js?v=20261203-2"></script>
 
 </body>

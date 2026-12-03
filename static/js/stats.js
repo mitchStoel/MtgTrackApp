@@ -1101,28 +1101,30 @@ function renderColorComboGrid(
           `).join("")
         : `<span class="player-power-level-no-votes">No votes yet</span>`;
       const deckId = String(deck.id);
+      const voteCountLabel = votes.length === 1 ? "1 vote" : `${votes.length} votes`;
       return `
         <div class="player-power-level-row">
-          <div class="player-power-level-deck">
-            <div class="player-power-level-name">
-              <button type="button" class="player-power-level-commander" data-deck-id="${deckId}"
-                      aria-expanded="false" aria-controls="player-power-level-history-${deckId}"
-                      title="Show all votes over time">
-                ${escapeHtml(deck.display_name)}
-              </button>
+          <button type="button" class="player-power-level-summary" data-deck-id="${deckId}"
+                  aria-expanded="false" aria-controls="player-power-level-details-${deckId}"
+                  title="Show deck details">
+            <span class="player-power-level-summary-name">
+              <strong>${escapeHtml(deck.display_name)}</strong>
               ${deck.is_active ? "" : `<span class="player-power-level-inactive">Inactive</span>`}
-            </div>
-            <div class="player-power-level-current">
+            </span>
+            <span class="player-power-level-summary-votes">${votes.length ? voteCountLabel : "No votes"}</span>
+            <span class="player-power-level-current">
               <span>Current</span>
-              ${renderPowerBadge(deck.power_level)}
+              ${getPowerImgHtml(deck.power_level, 26)}
+            </span>
+          </button>
+          <div class="player-power-level-details" id="player-power-level-details-${deckId}" hidden>
+            <div class="player-power-level-votes">
+              <span class="player-power-level-votes-label">Latest ratings</span>
+              <div class="player-power-level-vote-list">${votesHtml}</div>
             </div>
+            <div class="player-power-level-history" id="player-power-level-history-${deckId}"
+                 data-deck-id="${deckId}" hidden></div>
           </div>
-          <div class="player-power-level-votes">
-            <span class="player-power-level-votes-label">Latest ratings</span>
-            <div class="player-power-level-vote-list">${votesHtml}</div>
-          </div>
-          <div class="player-power-level-history" id="player-power-level-history-${deckId}"
-               data-deck-id="${deckId}" hidden></div>
         </div>
       `;
     }).join("");
@@ -1214,12 +1216,13 @@ function renderColorComboGrid(
       </div>
     `;
 
-    container.querySelectorAll(".player-power-level-commander").forEach(button => {
+    container.querySelectorAll(".player-power-level-summary").forEach(button => {
       button.addEventListener("click", () => {
         const deckId = button.dataset.deckId;
+        const detailsPanel = container.querySelector(`#player-power-level-details-${deckId}`);
         const historyPanel = container.querySelector(`#player-power-level-history-${deckId}`);
         const isExpanded = button.getAttribute("aria-expanded") === "true";
-        if (!historyPanel) return;
+        if (!detailsPanel || !historyPanel) return;
 
         if (!isExpanded && historyPanel.dataset.loaded !== "true") {
           const deck = powerLevelDecks.find(item => String(item.id) === deckId);
@@ -1229,9 +1232,10 @@ function renderColorComboGrid(
           );
           historyPanel.dataset.loaded = "true";
         }
+        detailsPanel.hidden = isExpanded;
         historyPanel.hidden = isExpanded;
         button.setAttribute("aria-expanded", String(!isExpanded));
-        button.title = isExpanded ? "Show all votes over time" : "Hide vote history";
+        button.title = isExpanded ? "Show deck details" : "Hide deck details";
       });
     });
 
