@@ -854,7 +854,12 @@ function renderColorComboGrid(
     const select = document.getElementById("playerProfileSelect");
     const currentSelection = select.value;
     select.innerHTML = owners.map(o => `<option value="${o}">${o}</option>`).join("");
-    if (owners.includes(currentSelection)) select.value = currentSelection;
+    const preferredOwner = userPreferences.personal_stats_name || currentAccountOwner;
+    if (owners.includes(preferredOwner)) {
+      select.value = preferredOwner;
+    } else if (owners.includes(currentSelection)) {
+      select.value = currentSelection;
+    }
     renderPlayerProfile();
     renderPlayerWinsPie(statsData.player_stats);
   }
@@ -872,6 +877,113 @@ function renderColorComboGrid(
   function handlePlayerSearchInput(val) {
     playerDeckSearch = val.toLowerCase();
     renderPlayerProfile();
+  }
+
+  function formatPowerVoteDate(value) {
+    const timestamp = String(value || "");
+    const normalized = timestamp.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1");
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime())
+      ? timestamp
+      : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function formatPowerVoteTimestamp(value) {
+    const timestamp = String(value || "");
+    const normalized = timestamp.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1");
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime())
+      ? timestamp
+      : date.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+  }
+
+  function renderPowerLevelVoteHistoryChart(history, commanderName) {
+    if (!Array.isArray(history) || history.length === 0) {
+      return `<p class="player-power-level-empty">No vote history has been recorded for this deck.</p>`;
+    }
+
+    const width = 760;
+    const height = 280;
+    const plot = { left: 48, right: width - 16, top: 16, bottom: 232 };
+    const plotWidth = plot.right - plot.left;
+    const plotHeight = plot.bottom - plot.top;
+    const voterNames = [...new Set(history.map(vote => vote.owner))]
+      .sort((a, b) => a.localeCompare(b));
+    const voterColors = getPlayerChartColorMap(voterNames);
+    const points = history.map((vote, index) => {
+      const level = Math.min(5, Math.max(1, Number(vote.power_level) || 1));
+      return {
+        x: history.length === 1 ? plot.left + plotWidth / 2 : plot.left + index / (history.length - 1) * plotWidth,
+        y: plot.top + (5 - level) / 4 * plotHeight,
+        level,
+        vote
+      };
+    });
+    const gridLines = [1, 2, 3, 4, 5].map(level => {
+      const y = plot.top + (5 - level) / 4 * plotHeight;
+      return `
+        <line class="player-quarterly-gridline" x1="${plot.left}" y1="${y}" x2="${plot.right}" y2="${y}"></line>
+        <text x="${plot.left - 8}" y="${y + 4}" text-anchor="end">${level}</text>
+      `;
+    }).join("");
+    const lineSegments = points.slice(1).map((point, index) => {
+      const previous = points[index];
+      const color = voterColors.get(point.vote.owner) || "#d9932c";
+      return `
+        <line class="player-power-level-chart-line"
+              x1="${previous.x}" y1="${previous.y}" x2="${point.x}" y2="${point.y}"
+              stroke="${color}"></line>
+      `;
+    }).join("");
+    const labelIndexes = history.length <= 4
+      ? history.map((_, index) => index)
+      : [...new Set([0, Math.round((history.length - 1) / 3), Math.round((history.length - 1) * 2 / 3), history.length - 1])];
+    const dateLabels = labelIndexes.map(index => `
+      <text x="${points[index].x}" y="${plot.bottom + 17}" text-anchor="middle">
+        ${escapeHtml(formatPowerVoteDate(history[index].voted_at))}
+      </text>
+    `).join("");
+    const votePoints = points.map(point => {
+      const description = `${formatPowerVoteTimestamp(point.vote.voted_at)} — ${point.vote.owner}: LV. ${point.level}`;
+      const color = voterColors.get(point.vote.owner) || "#d9932c";
+      return `
+        <g>
+          <title>${escapeHtml(description)}</title>
+          <circle class="player-power-level-chart-point" cx="${point.x}" cy="${point.y}" r="4"
+                  fill="${color}" stroke="#101722" stroke-width="2"></circle>
+        </g>
+      `;
+    }).join("");
+    const legend = voterNames.map(owner => {
+      const color = voterColors.get(owner) || "#d9932c";
+      return `
+        <div class="player-quarterly-legend-item">
+          <span class="player-quarterly-legend-swatch" style="background-color:${color}"></span>
+          <span>${escapeHtml(owner)}</span>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="player-power-level-chart-wrap">
+        <p class="player-power-level-chart-help">Each point is a recorded vote, in chronological order. Hover over a point to see who voted and which level they chose.</p>
+        <svg class="player-quarterly-chart-svg player-power-level-vote-chart" viewBox="0 0 ${width} ${height}" role="img"
+             aria-label="All power-level votes over time for ${escapeHtml(commanderName)}">
+          <title>Vote history for ${escapeHtml(commanderName)}</title>
+          ${gridLines}
+          ${lineSegments}
+          ${votePoints}
+          ${dateLabels}
+        </svg>
+        <div class="player-quarterly-legend">${legend}</div>
+      </div>
+    `;
   }
 
   function renderPlayerProfile() {
@@ -951,6 +1063,70 @@ function renderColorComboGrid(
       return playerDeckSortDir === "asc" ? " ▲" : " ▼";
     };
 
+    const powerLevelDecks = Array.isArray(p.power_level_decks) ? p.power_level_decks : [];
+    const ratingsByVoter = new Map();
+    powerLevelDecks.forEach(deck => {
+      (Array.isArray(deck.votes) ? deck.votes : []).forEach(vote => {
+        const key = String(vote.owner).trim().toLowerCase();
+        const rating = Number(vote.power_level);
+        if (!key || !Number.isFinite(rating)) return;
+        const current = ratingsByVoter.get(key) || { owner: vote.owner, total: 0, deckCount: 0 };
+        current.total += rating;
+        current.deckCount += 1;
+        ratingsByVoter.set(key, current);
+      });
+    });
+    const averageRatingsHtml = [...ratingsByVoter.values()]
+      .sort((a, b) => a.owner.localeCompare(b.owner))
+      .map(rating => {
+        const average = (rating.total / rating.deckCount).toFixed(1);
+        const deckLabel = rating.deckCount === 1 ? "deck" : "decks";
+        return `
+          <div class="player-power-level-average">
+            <strong>${escapeHtml(rating.owner)}</strong>
+            <span>Avg. ${average}</span>
+            <small>${rating.deckCount} ${deckLabel}</small>
+          </div>
+        `;
+      }).join("");
+
+    const powerLevelDecksHtml = powerLevelDecks.map(deck => {
+      const votes = Array.isArray(deck.votes) ? deck.votes : [];
+      const votesHtml = votes.length
+        ? votes.map(vote => `
+            <span class="player-power-level-vote">
+              <span>${escapeHtml(vote.owner)}</span>
+              <strong>LV. ${vote.power_level}</strong>
+            </span>
+          `).join("")
+        : `<span class="player-power-level-no-votes">No votes yet</span>`;
+      const deckId = String(deck.id);
+      return `
+        <div class="player-power-level-row">
+          <div class="player-power-level-deck">
+            <div class="player-power-level-name">
+              <button type="button" class="player-power-level-commander" data-deck-id="${deckId}"
+                      aria-expanded="false" aria-controls="player-power-level-history-${deckId}"
+                      title="Show all votes over time">
+                ${escapeHtml(deck.display_name)}
+              </button>
+              ${deck.is_active ? "" : `<span class="player-power-level-inactive">Inactive</span>`}
+            </div>
+            <div class="player-power-level-current">
+              <span>Current</span>
+              ${renderPowerBadge(deck.power_level)}
+            </div>
+          </div>
+          <div class="player-power-level-votes">
+            <span class="player-power-level-votes-label">Latest ratings</span>
+            <div class="player-power-level-vote-list">${votesHtml}</div>
+          </div>
+          <div class="player-power-level-history" id="player-power-level-history-${deckId}"
+               data-deck-id="${deckId}" hidden></div>
+        </div>
+      `;
+    }).join("");
+
     const decksHtml = decks.map(c => `
       <tr>
         <td>
@@ -1020,7 +1196,44 @@ function renderColorComboGrid(
         <h2>Actual Commander Stats</h2>
         ${renderActualCommanderStatsChart(p.actual_commanders)}
       </div>
+
+      <div class="card player-power-levels-card">
+        <h2>Latest Deck Power Levels</h2>
+        <div class="player-power-level-averages">
+          <div class="player-power-level-average-heading">
+            <h3>Average latest rating per person</h3>
+            <p>Across ${escapeHtml(p.owner)}'s decks, counting each person's latest vote once per deck.</p>
+          </div>
+          <div class="player-power-level-average-list">
+            ${averageRatingsHtml || `<span class="player-power-level-empty">No ratings yet.</span>`}
+          </div>
+        </div>
+        <div class="player-power-level-list">
+          ${powerLevelDecksHtml || `<p class="player-power-level-empty">No decks registered for this player.</p>`}
+        </div>
+      </div>
     `;
+
+    container.querySelectorAll(".player-power-level-commander").forEach(button => {
+      button.addEventListener("click", () => {
+        const deckId = button.dataset.deckId;
+        const historyPanel = container.querySelector(`#player-power-level-history-${deckId}`);
+        const isExpanded = button.getAttribute("aria-expanded") === "true";
+        if (!historyPanel) return;
+
+        if (!isExpanded && historyPanel.dataset.loaded !== "true") {
+          const deck = powerLevelDecks.find(item => String(item.id) === deckId);
+          historyPanel.innerHTML = renderPowerLevelVoteHistoryChart(
+            deck ? deck.vote_history : [],
+            deck ? deck.display_name : ""
+          );
+          historyPanel.dataset.loaded = "true";
+        }
+        historyPanel.hidden = isExpanded;
+        button.setAttribute("aria-expanded", String(!isExpanded));
+        button.title = isExpanded ? "Show all votes over time" : "Hide vote history";
+      });
+    });
 
     container.querySelectorAll(".combo-tile").forEach(tile => {
       tile.addEventListener("click", () => openColorCombinationPage(owner, tile.dataset.colorKey));

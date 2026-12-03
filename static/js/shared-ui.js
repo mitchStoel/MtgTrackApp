@@ -129,5 +129,6 @@
 
     if (tab === "stats") loadStats();
     if (tab === "decks") loadCommanders();
+    if (tab === "vote") loadVoteDecks();
   }
 

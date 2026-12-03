@@ -43,7 +43,7 @@
         ownerDecks.map(c => {
           const cmdName = c.commander_2 ? `${c.commander_1} & ${c.commander_2}` : c.commander_1;
           const inactiveTag = (c.is_active ?? 1) === 0 ? " (inactive)" : "";
-          return `<option value="${c.id}">${cmdName} [LV.${c.power_level || 3}]${inactiveTag}</option>`;
+          return `<option value="${c.id}">${cmdName} [LV.${c.power_level || 2}]${inactiveTag}</option>`;
         }).join("");
 
         if (selectedCmdId) {

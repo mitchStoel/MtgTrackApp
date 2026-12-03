@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261125-9" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261203-8" />
 </head>
 <body>
 
@@ -17,11 +17,35 @@
       <img src="/static/icons/logo.png" alt="" class="login-brand-logo" width="34" height="34" />
       EDH Playgroup
     </h2>
-    <p style="font-size:0.98rem; color:var(--muted); margin-bottom:16px;">Voer het pod-wachtwoord in om toegang te krijgen tot de kronieken.</p>
-    <form onsubmit="handleLogin(event)">
+    <p id="loginInstructions" style="font-size:0.98rem; color:var(--muted); margin-bottom:16px;">Kies je naam en voer je persoonlijke wachtwoord in.</p>
+    <form id="loginForm" onsubmit="handleLogin(event)">
+      <label for="loginOwnerSelect">Naam</label>
+      <select id="loginOwnerSelect" required style="margin-bottom:12px;">
+        <option value="">Namen laden...</option>
+      </select>
       <input type="password" id="loginPasswordInput" placeholder="Wachtwoord..." required style="margin-bottom:12px;" />
       <button type="submit">Inloggen</button>
     </form>
+    <div id="firstLoginPasswordSection" style="display:none;">
+      <p style="font-size:0.95rem; color:var(--muted);">Stel een persoonlijk wachtwoord in om verder te gaan.</p>
+      <form onsubmit="completeFirstLoginPassword(event)">
+        <input type="password" id="firstLoginNewPassword" placeholder="Nieuw persoonlijk wachtwoord" minlength="4" required style="margin-bottom:12px;" />
+        <button type="submit">Wachtwoord opslaan</button>
+      </form>
+    </div>
+    <button id="forgotPasswordButton" type="button" class="small secondary" onclick="togglePasswordReset()" style="margin-top:12px;">Wachtwoord vergeten?</button>
+    <button id="addAccountButton" type="button" class="small secondary" onclick="toggleAccountCreation()" style="margin-top:12px;">Account toevoegen</button>
+    <div id="passwordResetSection" style="display:none; margin-top:12px;">
+      <p style="font-size:0.9rem; color:var(--muted);">Voer het pod-wachtwoord in om je persoonlijke wachtwoord te resetten.</p>
+      <input type="password" id="resetAuthorizationPassword" placeholder="Pod-wachtwoord" style="margin-bottom:8px;" />
+      <button type="button" class="secondary" onclick="resetAccountPassword()">Reset naar standaardwachtwoord</button>
+    </div>
+    <div id="createAccountSection" style="display:none; margin-top:12px;">
+      <p style="font-size:0.9rem; color:var(--muted);">Maak een account aan met het pod-wachtwoord. Het startwachtwoord is edh1234.</p>
+      <input type="text" id="newAccountOwner" placeholder="Deckeigenaar" style="margin-bottom:8px;" />
+      <input type="password" id="newAccountPodPassword" placeholder="Pod-wachtwoord" style="margin-bottom:8px;" />
+      <button type="button" class="secondary" onclick="createOwnerAccount()">Account aanmaken</button>
+    </div>
     <div id="loginError" style="color:var(--danger); font-size:0.92rem; margin-top:10px; display:none;"></div>
   </div>
 </div>
@@ -153,7 +177,7 @@
       <div id="alternativeCommanderList" class="alternative-commander-list"></div>
 
       <label style="margin-top:14px;">Power Level (1 - 5)</label>
-      <input type="hidden" id="deckPowerLevel" value="3" />
+      <input type="hidden" id="deckPowerLevel" value="2" />
       <div class="power-selector" id="powerSelectorGrid"></div>
 
       <div style="display:flex; gap:8px;">
@@ -348,10 +372,28 @@
     </div>
   </div>
 
-  <!-- TAB 4: SETTINGS -->
+  <!-- TAB 4: VOTE -->
+  <div id="tab-vote" class="tab-content">
+    <div class="card vote-intro">
+      <span class="vote-eyebrow">Playgroup power rating</span>
+      <h2>Vote on decks</h2>
+      <p>Rate active decks owned by other players. Every submission is saved in the vote history. The current level is the rounded-up average of the latest rating from each non-owner who has voted. Until anyone votes, the deck's registered or edited level remains.</p>
+    </div>
+    <div class="card vote-owner-picker">
+      <label for="voteOwnerSelect">Choose a player</label>
+      <select id="voteOwnerSelect" onchange="loadVoteDecks()">
+        <option value="">Select a deck owner to rate</option>
+      </select>
+      <p>Only active decks owned by the selected player will be shown.</p>
+    </div>
+    <div id="voteDeckList" class="vote-deck-list" aria-live="polite"></div>
+  </div>
+
+  <!-- TAB 5: SETTINGS -->
   <div id="tab-settings" class="tab-content">
     <div class="card">
       <h2>Wachtwoord Wijzigen</h2>
+      <p id="currentAccountLabel" style="color:var(--muted);"></p>
       <label>Huidig Wachtwoord</label>
       <input type="password" id="currentPassword" placeholder="Huidig wachtwoord" />
 
@@ -372,17 +414,19 @@
   <button id="nav-log" class="active" onclick="switchTab('log')">🎲 Log Game</button>
   <button id="nav-decks" onclick="switchTab('decks')">🃏 Decks</button>
   <button id="nav-stats" onclick="switchTab('stats')">📊 Stats</button>
+  <button id="nav-vote" onclick="switchTab('vote')">🗳️ Vote</button>
 </nav>
 
 <!-- These classic scripts share state and must load before the app bootstrap. -->
 <script src="/static/js/state.js?v=20261125-2"></script>
-<script src="/static/js/shared-ui.js?v=20261123-2"></script>
-<script src="/static/js/decks.js?v=20261123-2"></script>
-<script src="/static/js/games.js?v=20261123-2"></script>
-<script src="/static/js/stats.js?v=20261125-12"></script>
+<script src="/static/js/shared-ui.js?v=20261203-2"></script>
+<script src="/static/js/decks.js?v=20261203-2"></script>
+<script src="/static/js/votes.js?v=20261203-3"></script>
+<script src="/static/js/games.js?v=20261203-2"></script>
+<script src="/static/js/stats.js?v=20261203-7"></script>
 <script src="/static/js/random-deck-picker.js?v=20261123-4"></script>
-<script src="/static/js/auth.js?v=20261123-2"></script>
-<script src="/static/js/bootstrap.js?v=20261123-2"></script>
+<script src="/static/js/auth.js?v=20261203-1"></script>
+<script src="/static/js/bootstrap.js?v=20261203-2"></script>
 
 </body>
 </html>

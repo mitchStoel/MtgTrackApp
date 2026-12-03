@@ -1,9 +1,17 @@
 // Initialize the page after all feature scripts are loaded
+  async function initializeAuthenticatedApp() {
+    await loadUserPreferences();
+    await loadWinConditions();
+    await loadCommanders();
+    document.getElementById("deckOwner").value = currentAccountOwner;
+    applyUserPreferences();
+    await loadStats();
+  }
+
   (async function init() {
     setTodayDate();
     renderPowerSelector();
-    await checkAuth();
-    await loadWinConditions();
-    await loadCommanders();
-    await loadStats();
+    if (await checkAuth()) {
+      await initializeAuthenticatedApp();
+    }
   })();

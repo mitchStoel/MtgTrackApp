@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta
@@ -9,6 +10,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "edh-playgroup-secret-change-me")
 
 DB_PATH = os.environ.get("DB_PATH", "mtg_tracker.db")
+DEFAULT_ACCOUNT_PASSWORD = "edh1234"
 
 
 def get_db():
@@ -16,6 +18,19 @@ def get_db():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def sync_owner_accounts(conn):
+    owners = conn.execute(
+        "SELECT DISTINCT TRIM(owner) AS owner FROM commanders "
+        "WHERE owner IS NOT NULL AND TRIM(owner) != ''"
+    ).fetchall()
+    default_hash = generate_password_hash(DEFAULT_ACCOUNT_PASSWORD)
+    for row in owners:
+        conn.execute(
+            "INSERT OR IGNORE INTO user_accounts (owner, password_hash) VALUES (?, ?)",
+            (row["owner"], default_hash)
+        )
 
 
 def _get_table_columns(cur, table_name: str) -> set[str]:
@@ -63,6 +78,32 @@ def run_migrations(conn):
     conn.commit()
 
 
+def migrate_legacy_power_votes(conn):
+    conn.execute(
+        """
+        INSERT INTO commander_power_vote_log
+            (commander_id, deck_owner, commander_1, commander_2,
+             voter_owner, power_level, voted_at)
+        SELECT
+            v.commander_id,
+            c.owner,
+            c.commander_1,
+            COALESCE(c.commander_2, ''),
+            v.voter_owner,
+            v.power_level,
+            COALESCE(NULLIF(v.updated_at, ''), CURRENT_TIMESTAMP)
+        FROM commander_power_votes v
+        JOIN commanders c ON c.id = v.commander_id
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM commander_power_vote_log logged
+            WHERE logged.commander_id = v.commander_id
+              AND logged.voter_owner = v.voter_owner COLLATE NOCASE
+        )
+        """
+    )
+
+
 def init_db():
     conn = get_db()
     cur = conn.cursor()
@@ -71,6 +112,14 @@ def init_db():
         CREATE TABLE IF NOT EXISTS auth_config (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             password_hash TEXT NOT NULL
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS user_accounts (
+            owner TEXT COLLATE NOCASE PRIMARY KEY,
+            password_hash TEXT NOT NULL,
+            must_change_password INTEGER NOT NULL DEFAULT 1,
+            preferences_json TEXT NOT NULL DEFAULT '{}'
         )
     """)
 
@@ -96,6 +145,33 @@ def init_db():
             is_active INTEGER DEFAULT 1,
             is_deleted INTEGER DEFAULT 0
         )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS commander_power_votes (
+            commander_id INTEGER NOT NULL,
+            voter_owner TEXT COLLATE NOCASE NOT NULL,
+            power_level INTEGER NOT NULL CHECK (power_level BETWEEN 1 AND 5),
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (commander_id, voter_owner),
+            FOREIGN KEY (commander_id) REFERENCES commanders(id) ON DELETE CASCADE
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS commander_power_vote_log (
+            vote_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            commander_id INTEGER NOT NULL,
+            deck_owner TEXT NOT NULL,
+            commander_1 TEXT NOT NULL,
+            commander_2 TEXT NOT NULL DEFAULT '',
+            voter_owner TEXT COLLATE NOCASE NOT NULL,
+            power_level INTEGER NOT NULL CHECK (power_level BETWEEN 1 AND 5),
+            voted_at TEXT NOT NULL
+        )
+    """)
+    cur.execute("""
+        CREATE INDEX IF NOT EXISTS idx_commander_power_vote_log_latest
+        ON commander_power_vote_log (commander_id, voter_owner, vote_id)
     """)
 
     cur.execute("""
@@ -154,6 +230,8 @@ def init_db():
 
     # Voer schema-aanpassingen uit op de reeds bestaande database
     run_migrations(conn)
+    migrate_legacy_power_votes(conn)
+    sync_owner_accounts(conn)
 
     conn.commit()
     conn.close()
@@ -162,8 +240,10 @@ def init_db():
 def login_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
-        if not session.get("authenticated"):
+        if not session.get("authenticated") or not session.get("owner"):
             return jsonify({"error": "Niet ingelogd"}), 401
+        if session.get("must_change_password"):
+            return jsonify({"error": "Wijzig eerst je wachtwoord", "must_change_password": True}), 403
         return fn(*args, **kwargs)
     return wrapper
 
@@ -193,6 +273,32 @@ def _commander_combination_exists(conn, owner, cmd1, cmd2, exclude_id=None):
         query += " AND id != ?"
         params.append(exclude_id)
     return conn.execute(query + " LIMIT 1", params).fetchone() is not None
+
+
+def _latest_power_votes(conn, commander_id, owner):
+    return conn.execute(
+        """
+        SELECT v.voter_owner, v.power_level
+        FROM commander_power_vote_log v
+        WHERE v.commander_id = ?
+          AND v.vote_id = (
+              SELECT MAX(latest.vote_id)
+              FROM commander_power_vote_log latest
+              WHERE latest.commander_id = v.commander_id
+                AND latest.voter_owner = v.voter_owner COLLATE NOCASE
+          )
+          AND TRIM(v.voter_owner) != TRIM(?) COLLATE NOCASE
+        """,
+        (commander_id, owner)
+    ).fetchall()
+
+
+def _power_level_from_votes(conn, commander_id, owner, fallback):
+    rows = _latest_power_votes(conn, commander_id, owner)
+    if not rows:
+        return fallback
+    total = sum(row["power_level"] for row in rows)
+    return (total + len(rows) - 1) // len(rows)
 
 
 class CommanderAlternativeError(ValueError):
@@ -329,22 +435,130 @@ def index():
 
 @app.route("/api/auth/status")
 def auth_status():
-    return jsonify({"logged_in": bool(session.get("authenticated"))})
+    if session.get("authenticated") and not session.get("owner"):
+        session.clear()
+    return jsonify({
+        "logged_in": bool(session.get("authenticated") and session.get("owner")),
+        "owner": session.get("owner"),
+        "must_change_password": bool(session.get("must_change_password"))
+    })
+
+
+@app.route("/api/auth/owners")
+def auth_owners():
+    conn = get_db()
+    sync_owner_accounts(conn)
+    conn.commit()
+    rows = conn.execute(
+        "SELECT owner FROM user_accounts ORDER BY owner COLLATE NOCASE"
+    ).fetchall()
+    conn.close()
+    return jsonify([row["owner"] for row in rows])
+
+
+@app.route("/api/auth/create_account", methods=["POST"])
+def create_account():
+    data = request.get_json(silent=True) or {}
+    owner = data.get("owner", "")
+    pod_password = data.get("pod_password", "")
+    if not isinstance(owner, str) or not isinstance(pod_password, str):
+        return jsonify({"error": "Naam en pod-wachtwoord zijn verplicht"}), 400
+    owner = owner.strip()
+    if not owner or not pod_password:
+        return jsonify({"error": "Naam en pod-wachtwoord zijn verplicht"}), 400
+
+    conn = get_db()
+    auth_row = conn.execute(
+        "SELECT password_hash FROM auth_config WHERE id = 1"
+    ).fetchone()
+    if not auth_row or not check_password_hash(auth_row["password_hash"], pod_password):
+        conn.close()
+        return jsonify({"error": "Onjuist pod-wachtwoord"}), 401
+
+    existing = conn.execute(
+        "SELECT 1 FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (owner,)
+    ).fetchone()
+    if existing:
+        conn.close()
+        return jsonify({"error": "Voor deze naam bestaat al een account"}), 409
+
+    conn.execute(
+        "INSERT INTO user_accounts (owner, password_hash) VALUES (?, ?)",
+        (owner, generate_password_hash(DEFAULT_ACCOUNT_PASSWORD))
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "owner": owner}), 201
 
 
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
     data = request.get_json(silent=True) or {}
+    owner = data.get("owner", "")
     password = data.get("password", "")
 
+    if not isinstance(owner, str) or not isinstance(password, str):
+        return jsonify({"error": "Naam en wachtwoord zijn verplicht"}), 400
+    owner = owner.strip()
+    if not owner or not password:
+        return jsonify({"error": "Naam en wachtwoord zijn verplicht"}), 400
+
     conn = get_db()
-    row = conn.execute("SELECT password_hash FROM auth_config WHERE id = 1").fetchone()
+    sync_owner_accounts(conn)
+    conn.commit()
+    row = conn.execute(
+        "SELECT owner, password_hash, must_change_password FROM user_accounts "
+        "WHERE owner = ? COLLATE NOCASE",
+        (owner,)
+    ).fetchone()
     conn.close()
 
     if row and check_password_hash(row["password_hash"], password):
         session["authenticated"] = True
-        return jsonify({"ok": True})
+        session["owner"] = row["owner"]
+        session["must_change_password"] = bool(row["must_change_password"])
+        return jsonify({
+            "ok": True,
+            "owner": row["owner"],
+            "must_change_password": bool(row["must_change_password"])
+        })
     return jsonify({"error": "Onjuist wachtwoord"}), 401
+
+
+@app.route("/api/auth/reset_password", methods=["POST"])
+def reset_account_password():
+    data = request.get_json(silent=True) or {}
+    owner = data.get("owner", "")
+    pod_password = data.get("pod_password", "")
+    if not isinstance(owner, str) or not isinstance(pod_password, str):
+        return jsonify({"error": "Naam en pod-wachtwoord zijn verplicht"}), 400
+    owner = owner.strip()
+
+    conn = get_db()
+    auth_row = conn.execute(
+        "SELECT password_hash FROM auth_config WHERE id = 1"
+    ).fetchone()
+    if not auth_row or not check_password_hash(auth_row["password_hash"], pod_password):
+        conn.close()
+        return jsonify({"error": "Onjuist pod-wachtwoord"}), 401
+
+    account = conn.execute(
+        "SELECT owner FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (owner,)
+    ).fetchone()
+    if not account:
+        conn.close()
+        return jsonify({"error": "Account niet gevonden"}), 404
+
+    conn.execute(
+        "UPDATE user_accounts SET password_hash = ?, must_change_password = 1 "
+        "WHERE owner = ? COLLATE NOCASE",
+        (generate_password_hash(DEFAULT_ACCOUNT_PASSWORD), account["owner"])
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/auth/logout", methods=["POST"])
@@ -360,19 +574,103 @@ def change_password():
     current_pw = data.get("current_password", "")
     new_pw = data.get("new_password", "")
 
+    if not isinstance(current_pw, str) or not isinstance(new_pw, str):
+        return jsonify({"error": "Huidig en nieuw wachtwoord zijn verplicht"}), 400
     if len(new_pw) < 4:
         return jsonify({"error": "Nieuw wachtwoord moet minimaal 4 tekens bevatten"}), 400
 
     conn = get_db()
-    row = conn.execute("SELECT password_hash FROM auth_config WHERE id = 1").fetchone()
+    row = conn.execute(
+        "SELECT password_hash FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (session["owner"],)
+    ).fetchone()
     if not row or not check_password_hash(row["password_hash"], current_pw):
         conn.close()
         return jsonify({"error": "Huidig wachtwoord klopt niet"}), 400
 
     conn.execute(
-        "UPDATE auth_config SET password_hash = ? WHERE id = 1",
-        (generate_password_hash(new_pw),)
+        "UPDATE user_accounts SET password_hash = ?, must_change_password = 0 "
+        "WHERE owner = ? COLLATE NOCASE",
+        (generate_password_hash(new_pw), session["owner"])
     )
+    conn.commit()
+    conn.close()
+    session["must_change_password"] = False
+    return jsonify({"ok": True})
+
+
+@app.route("/api/auth/complete_password_setup", methods=["PUT"])
+def complete_password_setup():
+    if not session.get("authenticated") or not session.get("must_change_password"):
+        return jsonify({"error": "Geen verplichte wachtwoordwijziging actief"}), 403
+
+    data = request.get_json(silent=True) or {}
+    new_password = data.get("new_password", "")
+    if not isinstance(new_password, str) or len(new_password) < 4:
+        return jsonify({"error": "Nieuw wachtwoord moet minimaal 4 tekens bevatten"}), 400
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE user_accounts SET password_hash = ?, must_change_password = 0 "
+        "WHERE owner = ? COLLATE NOCASE",
+        (generate_password_hash(new_password), session["owner"])
+    )
+    conn.commit()
+    conn.close()
+    session["must_change_password"] = False
+    return jsonify({"ok": True})
+
+
+@app.route("/api/auth/preferences", methods=["GET"])
+@login_required
+def get_user_preferences():
+    conn = get_db()
+    row = conn.execute(
+        "SELECT preferences_json FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (session["owner"],)
+    ).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"error": "Account niet gevonden"}), 404
+    return jsonify(json.loads(row["preferences_json"]))
+
+
+@app.route("/api/auth/preferences", methods=["PUT"])
+@login_required
+def save_user_preferences():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Voorkeuren moeten een object zijn"}), 400
+
+    allowed_values = {
+        "deck_sort_by": {"newest", "alpha_asc", "alpha_desc", "colors"},
+        "deck_status_filter": {"all", "active", "inactive"},
+        "deck_power_filter": {"", "1", "2", "3", "4", "5"}
+    }
+    preferences = {}
+    for key, allowed in allowed_values.items():
+        value = data.get(key, "")
+        if not isinstance(value, str) or value not in allowed:
+            return jsonify({"error": "Ongeldige deckvoorkeur"}), 400
+        preferences[key] = value
+
+    owner_filter = data.get("deck_owner_filter", "")
+    profile_owner = data.get("personal_stats_name", "")
+    if not isinstance(owner_filter, str) or len(owner_filter) > 100:
+        return jsonify({"error": "Ongeldige eigenaarfilter"}), 400
+    if not isinstance(profile_owner, str) or len(profile_owner) > 100:
+        return jsonify({"error": "Ongeldige profielnaam"}), 400
+    preferences["deck_owner_filter"] = owner_filter
+    preferences["personal_stats_name"] = profile_owner
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE user_accounts SET preferences_json = ? WHERE owner = ? COLLATE NOCASE",
+        (json.dumps(preferences), session["owner"])
+    )
+    if conn.total_changes == 0:
+        conn.close()
+        return jsonify({"error": "Account niet gevonden"}), 404
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
@@ -397,12 +695,172 @@ def get_commanders():
     for r in rows:
         item = dict(r)
         item["colors"] = extract_colors(item.get("mana_cost", ""))
-        item["power_level"] = item.get("power_level") or 3
+        item["power_level"] = item.get("power_level") or 2
         item["is_active"] = 1 if item.get("is_active") is None else int(item["is_active"])
         item["is_deleted"] = 1 if item.get("is_deleted") is None else int(item["is_deleted"])
         item["alternatives"] = alternatives_by_commander.get(item["id"], [])
         result.append(item)
     return jsonify(result)
+
+
+@app.route("/api/votes", methods=["GET"])
+@login_required
+def get_power_votes():
+    selected_owner = (request.args.get("owner") or "").strip()
+    if not selected_owner:
+        return jsonify({"error": "Kies een deckeigenaar"}), 400
+
+    conn = get_db()
+    owner_row = conn.execute(
+        "SELECT owner FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (selected_owner,)
+    ).fetchone()
+    if not owner_row:
+        conn.close()
+        return jsonify({"error": "Deckeigenaar niet gevonden"}), 404
+    selected_owner = owner_row["owner"]
+    if selected_owner.strip().casefold() == session["owner"].strip().casefold():
+        conn.close()
+        return jsonify({"error": "Je kunt je eigen decks niet beoordelen"}), 403
+
+    rows = conn.execute(
+        """
+        SELECT
+            c.id,
+            c.owner,
+            c.commander_1,
+            c.commander_2,
+            c.power_level,
+            (
+                SELECT COUNT(*)
+                FROM commander_power_vote_log v
+                WHERE v.commander_id = c.id
+                  AND v.vote_id = (
+                      SELECT MAX(latest.vote_id)
+                      FROM commander_power_vote_log latest
+                      WHERE latest.commander_id = v.commander_id
+                        AND latest.voter_owner = v.voter_owner COLLATE NOCASE
+                  )
+                  AND TRIM(v.voter_owner) != TRIM(c.owner) COLLATE NOCASE
+            ) AS vote_count,
+            (
+                SELECT v.power_level
+                FROM commander_power_vote_log v
+                WHERE v.commander_id = c.id
+                  AND v.voter_owner = ? COLLATE NOCASE
+                ORDER BY v.vote_id DESC
+                LIMIT 1
+            ) AS my_vote,
+            (
+                SELECT COUNT(*)
+                FROM user_accounts a
+                WHERE TRIM(a.owner) != TRIM(c.owner) COLLATE NOCASE
+            ) AS eligible_count
+        FROM commanders c
+        WHERE COALESCE(c.is_deleted, 0) = 0
+          AND COALESCE(c.is_active, 1) = 1
+          AND TRIM(c.owner) = TRIM(?) COLLATE NOCASE
+        ORDER BY c.owner COLLATE NOCASE, c.commander_1 COLLATE NOCASE
+        """,
+        (session["owner"], selected_owner)
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.route("/api/votes/owners", methods=["GET"])
+@login_required
+def get_vote_owners():
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT DISTINCT c.owner
+        FROM commanders c
+        WHERE COALESCE(c.is_deleted, 0) = 0
+          AND COALESCE(c.is_active, 1) = 1
+          AND TRIM(c.owner) != TRIM(?) COLLATE NOCASE
+          AND EXISTS (
+              SELECT 1
+              FROM user_accounts a
+              WHERE TRIM(a.owner) = TRIM(c.owner) COLLATE NOCASE
+          )
+        ORDER BY c.owner COLLATE NOCASE
+        """,
+        (session["owner"],)
+    ).fetchall()
+    conn.close()
+    return jsonify([row["owner"] for row in rows])
+
+
+@app.route("/api/votes/<int:cmd_id>", methods=["PUT"])
+@login_required
+def submit_power_vote(cmd_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Stemgegevens zijn ongeldig"}), 400
+    power_level = data.get("power_level")
+    if type(power_level) is not int or power_level < 1 or power_level > 5:
+        return jsonify({"error": "Kies een powerlevel tussen 1 en 5"}), 400
+
+    voter_owner = session["owner"]
+    conn = get_db()
+    commander = conn.execute(
+        """
+        SELECT owner, COALESCE(is_active, 1) AS is_active,
+               COALESCE(is_deleted, 0) AS is_deleted
+        FROM commanders
+        WHERE id = ?
+        """,
+        (cmd_id,)
+    ).fetchone()
+    if not commander or commander["is_deleted"] or not commander["is_active"]:
+        conn.close()
+        return jsonify({"error": "Actief deck niet gevonden"}), 404
+    if commander["owner"].strip().casefold() == voter_owner.strip().casefold():
+        conn.close()
+        return jsonify({"error": "Je kunt niet op je eigen deck stemmen"}), 403
+
+    account = conn.execute(
+        "SELECT 1 FROM user_accounts WHERE owner = ? COLLATE NOCASE",
+        (voter_owner,)
+    ).fetchone()
+    if not account:
+        conn.close()
+        return jsonify({"error": "Stemmeraccount niet gevonden"}), 401
+
+    now = datetime.now().isoformat(timespec="microseconds")
+    conn.execute(
+        """
+        INSERT INTO commander_power_vote_log
+            (commander_id, deck_owner, commander_1, commander_2,
+             voter_owner, power_level, voted_at)
+        SELECT id, owner, commander_1, COALESCE(commander_2, ''),
+               ?, ?, ?
+        FROM commanders
+        WHERE id = ?
+        """,
+        (voter_owner, power_level, now, cmd_id)
+    )
+    latest_votes = _latest_power_votes(conn, cmd_id, commander["owner"])
+    calculated_level = _power_level_from_votes(
+        conn, cmd_id, commander["owner"], power_level
+    )
+    conn.execute(
+        "UPDATE commanders SET power_level = ? WHERE id = ?",
+        (calculated_level, cmd_id)
+    )
+    eligible_count = conn.execute(
+        "SELECT COUNT(*) FROM user_accounts WHERE TRIM(owner) != TRIM(?) COLLATE NOCASE",
+        (commander["owner"],)
+    ).fetchone()[0]
+    conn.commit()
+    conn.close()
+    return jsonify({
+        "ok": True,
+        "power_level": calculated_level,
+        "vote_count": len(latest_votes),
+        "eligible_count": eligible_count
+    })
 
 
 @app.route("/api/commanders", methods=["POST"])
@@ -413,7 +871,7 @@ def create_commander():
     cmd1 = (data.get("commander_1") or "").strip()
     cmd2 = (data.get("commander_2") or "").strip()
     mana_cost = (data.get("mana_cost") or "").strip()
-    power_level = int(data.get("power_level") or 3)
+    power_level = int(data.get("power_level") or 2)
     is_active = 1 if data.get("is_active", True) else 0
     alternatives = data.get("alternatives", [])
     
@@ -421,7 +879,7 @@ def create_commander():
     if not owner or not cmd1:
         return jsonify({"error": "Owner en Commander Name zijn verplicht"}), 400
     if power_level < 1 or power_level > 5:
-        power_level = 3
+        power_level = 2
 
     conn = get_db()
     if _commander_combination_exists(conn, owner, cmd1, cmd2):
@@ -437,6 +895,7 @@ def create_commander():
         (owner, cmd1, cmd2, mana_cost, power_level)
     )
     new_id = cur.lastrowid
+    sync_owner_accounts(conn)
     try:
         _sync_commander_alternatives(
             conn, new_id, alternatives, mana_cost, [cmd1, cmd2]
@@ -462,18 +921,18 @@ def update_commander(cmd_id):
     cmd1 = (data.get("commander_1") or "").strip()
     cmd2 = (data.get("commander_2") or "").strip()
     mana_cost = (data.get("mana_cost") or "").strip()
-    power_level = int(data.get("power_level") or 3)
+    power_level = int(data.get("power_level") or 2)
     is_active = 1 if data.get("is_active", True) else 0
     alternatives = data.get("alternatives")
 
     if not owner or not cmd1:
         return jsonify({"error": "Owner en Commander Name zijn verplicht"}), 400
     if power_level < 1 or power_level > 5:
-        power_level = 3
+        power_level = 2
 
     conn = get_db()
     existing = conn.execute(
-        "SELECT id FROM commanders WHERE id = ? AND COALESCE(is_deleted, 0) = 0",
+        "SELECT id, owner FROM commanders WHERE id = ? AND COALESCE(is_deleted, 0) = 0",
         (cmd_id,)
     ).fetchone()
     if not existing:
@@ -484,6 +943,7 @@ def update_commander(cmd_id):
         conn.close()
         return jsonify({"error": "Deze speler heeft deze commandercombinatie al geregistreerd"}), 409
 
+    power_level = _power_level_from_votes(conn, cmd_id, owner, power_level)
     conn.execute(
         """
         UPDATE commanders
@@ -492,6 +952,7 @@ def update_commander(cmd_id):
         """,
         (owner, cmd1, cmd2, mana_cost, power_level, is_active, cmd_id)
     )
+    sync_owner_accounts(conn)
     if "alternatives" in data:
         try:
             _sync_commander_alternatives(
@@ -791,6 +1252,33 @@ def get_stats():
 
     cmd_rows = conn.execute("SELECT * FROM commanders").fetchall()
     cmd_map = {r["id"]: dict(r) for r in cmd_rows}
+    latest_power_vote_rows = conn.execute(
+        """
+        SELECT v.commander_id, v.voter_owner, v.power_level
+        FROM commander_power_vote_log v
+        WHERE v.vote_id = (
+            SELECT MAX(latest.vote_id)
+            FROM commander_power_vote_log latest
+            WHERE latest.commander_id = v.commander_id
+              AND latest.voter_owner = v.voter_owner COLLATE NOCASE
+        )
+        ORDER BY v.commander_id, v.vote_id DESC
+        """
+    ).fetchall()
+    power_vote_history_rows = conn.execute(
+        """
+        SELECT commander_id, voter_owner, power_level, voted_at
+        FROM commander_power_vote_log
+        ORDER BY vote_id ASC
+        """
+    ).fetchall()
+    power_vote_history_rows = conn.execute(
+        """
+        SELECT commander_id, voter_owner, power_level, voted_at
+        FROM commander_power_vote_log
+        ORDER BY vote_id ASC
+        """
+    ).fetchall()
     alternative_rows = conn.execute("SELECT * FROM commander_alternatives").fetchall()
     alternative_map = {r["id"]: dict(r) for r in alternative_rows}
 
@@ -833,6 +1321,34 @@ def get_stats():
         quarterly_params
     ).fetchall()
     conn.close()
+
+    power_votes_by_commander = {}
+    for vote in latest_power_vote_rows:
+        commander = cmd_map.get(vote["commander_id"])
+        if not commander:
+            continue
+        if vote["voter_owner"].strip().casefold() == commander["owner"].strip().casefold():
+            continue
+        power_votes_by_commander.setdefault(vote["commander_id"], []).append({
+            "owner": vote["voter_owner"],
+            "power_level": vote["power_level"]
+        })
+
+    power_vote_history_by_commander = {}
+    for vote in power_vote_history_rows:
+        power_vote_history_by_commander.setdefault(vote["commander_id"], []).append({
+            "owner": vote["voter_owner"],
+            "power_level": vote["power_level"],
+            "voted_at": vote["voted_at"]
+        })
+
+    power_vote_history_by_commander = {}
+    for vote in power_vote_history_rows:
+        power_vote_history_by_commander.setdefault(vote["commander_id"], []).append({
+            "owner": vote["voter_owner"],
+            "power_level": vote["power_level"],
+            "voted_at": vote["voted_at"]
+        })
 
     quarterly_player_agg = {}
     quarterly_game_counts = {}
@@ -945,7 +1461,7 @@ def get_stats():
             "id": c["id"],
             "display_name": disp_name,
             "owner": owner,
-            "power_level": c.get("power_level") or 3,
+            "power_level": c.get("power_level") or 2,
             "colors": colors,
             "games_played": 0,
             "wins": 0
@@ -957,7 +1473,7 @@ def get_stats():
         pc_entry = p_entry["commanders"].setdefault(c["id"], {
             "id": c["id"],
             "display_name": disp_name,
-            "power_level": c.get("power_level") or 3,
+            "power_level": c.get("power_level") or 2,
             "colors": colors,
             "games_played": 0,
             "wins": 0,
@@ -1039,6 +1555,30 @@ def get_stats():
             "active_counts": {},
             "inactive_counts": {}
         })
+        power_level_decks = []
+        for commander in sorted(
+            cmd_map.values(),
+            key=lambda item: (item["commander_1"].casefold(), item["id"])
+        ):
+            if commander.get("is_deleted"):
+                continue
+            if commander["owner"].strip().casefold() != owner.strip().casefold():
+                continue
+            display_name = (
+                f"{commander['commander_1']} & {commander['commander_2']}"
+                if commander["commander_2"]
+                else commander["commander_1"]
+            )
+            power_level_decks.append({
+                "id": commander["id"],
+                "display_name": display_name,
+                "power_level": commander.get("power_level") or 2,
+                "is_active": 1 if commander.get("is_active") is None else int(commander["is_active"]),
+                "votes": power_votes_by_commander.get(commander["id"], []),
+                "vote_history": power_vote_history_by_commander.get(commander["id"], []),
+                "vote_history": power_vote_history_by_commander.get(commander["id"], [])
+            })
+
         player_profiles[owner] = {
             "owner": owner,
             "games_played": gp,
@@ -1052,6 +1592,7 @@ def get_stats():
             "active_identity_counts": id_info["active_counts"],
             "inactive_identity_counts": id_info["inactive_counts"],
             "commanders": p_cmds,
+            "power_level_decks": power_level_decks,
             "actual_commanders": actual_commanders
         }
 

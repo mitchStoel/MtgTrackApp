@@ -1,6 +1,6 @@
 // Commander selection, Scryfall search, and deck form
   function renderPowerSelector() {
-    const current = parseInt(document.getElementById("deckPowerLevel").value, 10) || 3;
+    const current = parseInt(document.getElementById("deckPowerLevel").value, 10) || 2;
     const grid = document.getElementById("powerSelectorGrid");
     grid.innerHTML = [1, 2, 3, 4, 5].map(lvl => {
       const cfg = POWER_LEVELS[lvl];
@@ -366,7 +366,7 @@
       color_identity: [...alternative.color_identity]
     }));
     renderAlternativeCards();
-    selectPowerLevel(deck.power_level || 3);
+    selectPowerLevel(deck.power_level || 2);
 
     document.getElementById("deckStatusBox").style.display = "flex";
     document.getElementById("deckInactiveCheckbox").checked = (deck.is_active ?? 1) === 0;
@@ -380,7 +380,7 @@
 // Reset commander edit form
   function cancelEditCommander() {
     document.getElementById("editDeckId").value = "";
-    document.getElementById("deckOwner").value = "";
+    document.getElementById("deckOwner").value = currentAccountOwner;
     document.getElementById("deckCmd1").value = "";
     document.getElementById("deckCmd2").value = "";
     document.getElementById("alternativeCommanderSearch").value = "";
@@ -391,7 +391,7 @@
     document.getElementById("cmdSuggestions_3").innerHTML = "";
     renderAlternativeCards();
     clearManaAndIdentity();
-    selectPowerLevel(3);
+    selectPowerLevel(2);
 
     document.getElementById("deckStatusBox").style.display = "none";
     document.getElementById("deckInactiveCheckbox").checked = false;
@@ -477,7 +477,7 @@
     const commander_1 = document.getElementById("deckCmd1").value.trim();
     const commander_2 = document.getElementById("deckCmd2").value.trim();
     const mana_cost = buildPayloadManaCost();
-    const power_level = parseInt(document.getElementById("deckPowerLevel").value, 10) || 3;
+    const power_level = parseInt(document.getElementById("deckPowerLevel").value, 10) || 2;
     const is_active = editId ? !document.getElementById("deckInactiveCheckbox").checked : true;
     if (!validateAlternativeIdentities()) return;
     
@@ -503,13 +503,14 @@
         cancelEditCommander();
         showToast("Commander updated!");
       } else {
+        document.getElementById("deckOwner").value = currentAccountOwner;
         document.getElementById("deckCmd1").value = "";
         document.getElementById("deckCmd2").value = "";
         document.getElementById("alternativeCommanderSearch").value = "";
         selectedAlternativeCards = [];
         renderAlternativeCards();
         clearManaAndIdentity();
-        selectPowerLevel(3);
+        selectPowerLevel(2);
         showToast("Commander registered!");
       }
       await loadCommanders();
