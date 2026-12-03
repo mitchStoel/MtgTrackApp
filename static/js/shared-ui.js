@@ -121,11 +121,18 @@
 
   function switchTab(tab) {
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
-    document.querySelectorAll("nav.bottom-nav button").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll("nav.bottom-nav button").forEach(el => {
+      el.classList.remove("active");
+      el.removeAttribute("aria-current");
+    });
+    document.body.dataset.activeTab = tab;
 
     document.getElementById(`tab-${tab}`).classList.add("active");
     const navBtn = document.getElementById(`nav-${tab}`);
-    if (navBtn) navBtn.classList.add("active");
+    if (navBtn) {
+      navBtn.classList.add("active");
+      navBtn.setAttribute("aria-current", "page");
+    }
 
     if (tab === "stats") loadStats();
     if (tab === "decks") loadCommanders();

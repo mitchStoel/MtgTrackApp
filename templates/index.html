@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261203-11" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261204-3" />
 </head>
-<body>
+<body data-active-tab="log">
 
 <div id="loginOverlay" style="display:none;">
   <div id="loginCard">
@@ -412,15 +412,27 @@
 </div>
 
 <nav class="bottom-nav">
-  <button id="nav-log" class="active" onclick="switchTab('log')">🎲 Log Game</button>
-  <button id="nav-decks" onclick="switchTab('decks')">🃏 Decks</button>
-  <button id="nav-stats" onclick="switchTab('stats')">📊 Stats</button>
-  <button id="nav-vote" onclick="switchTab('vote')">🗳️ Vote</button>
+  <button id="nav-log" type="button" class="active" aria-current="page" onclick="switchTab('log')">
+    <img class="bottom-nav-icon" src="/static/icons/menu/games.png" alt="" />
+    <span>Log Game</span>
+  </button>
+  <button id="nav-decks" type="button" onclick="switchTab('decks')">
+    <img class="bottom-nav-icon" src="/static/icons/menu/decks.png" alt="" />
+    <span>Decks</span>
+  </button>
+  <button id="nav-stats" type="button" onclick="switchTab('stats')">
+    <img class="bottom-nav-icon" src="/static/icons/menu/stats.png" alt="" />
+    <span>Stats</span>
+  </button>
+  <button id="nav-vote" type="button" onclick="switchTab('vote')">
+    <img class="bottom-nav-icon" src="/static/icons/menu/vote.png" alt="" />
+    <span>Vote</span>
+  </button>
 </nav>
 
 <!-- These classic scripts share state and must load before the app bootstrap. -->
 <script src="/static/js/state.js?v=20261125-2"></script>
-<script src="/static/js/shared-ui.js?v=20261203-2"></script>
+<script src="/static/js/shared-ui.js?v=20261204-2"></script>
 <script src="/static/js/decks.js?v=20261203-2"></script>
 <script src="/static/js/votes.js?v=20261203-3"></script>
 <script src="/static/js/games.js?v=20261203-2"></script>
