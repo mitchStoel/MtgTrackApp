@@ -44,6 +44,7 @@ COPY templates/ ./templates/
 # Include the frontend stylesheet, icons, and ordered feature scripts.
 COPY static/css/ ./static/css/
 COPY static/icons/ ./static/icons/
+COPY static/background/ ./static/background/
 COPY static/js/ ./static/js/
 RUN mkdir -p /app/data && chown -R appuser:appgroup /app
 
