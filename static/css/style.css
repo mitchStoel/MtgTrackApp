@@ -45,39 +45,39 @@ body {
 }
 
 body[data-active-tab="log"] {
-  --tab-background-image: url("/static/background/landscape-2.png");
+  --tab-background-image: url("/static/background/landscape-1.jpg?v=20261204-1");
 }
 
 body[data-active-tab="decks"] {
-  --tab-background-image: url("/static/background/landscape-1.png");
+  --tab-background-image: url("/static/background/landscape-2.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"] {
-  --tab-background-image: url("/static/background/landscape-3.png");
+  --tab-background-image: url("/static/background/landscape-3.jpg?v=20261204-1");
 }
 
 body[data-active-tab="vote"] {
-  --tab-background-image: url("/static/background/landscape-4.png");
+  --tab-background-image: url("/static/background/landscape-4.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"][data-player-color-preference="W"] {
-  --tab-background-image: url("/static/background/White.png");
+  --tab-background-image: url("/static/background/White.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"][data-player-color-preference="U"] {
-  --tab-background-image: url("/static/background/Blue.png");
+  --tab-background-image: url("/static/background/Blue.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"][data-player-color-preference="B"] {
-  --tab-background-image: url("/static/background/Black.png");
+  --tab-background-image: url("/static/background/Black.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"][data-player-color-preference="R"] {
-  --tab-background-image: url("/static/background/Red.png");
+  --tab-background-image: url("/static/background/Red.jpg?v=20261204-1");
 }
 
 body[data-active-tab="stats"][data-player-color-preference="G"] {
-  --tab-background-image: url("/static/background/Green.png");
+  --tab-background-image: url("/static/background/Green.jpg?v=20261204-1");
 }
 
 body[data-active-tab="log"],

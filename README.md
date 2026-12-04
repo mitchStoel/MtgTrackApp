@@ -10,7 +10,7 @@ Een zelf-gehoste, mobielvriendelijke webapplicatie voor het bijhouden van Magic:
 - `static/js/decks.js`, `static/js/games.js`, `static/js/stats.js`, `static/js/votes.js`, `static/js/random-deck-picker.js` en `static/js/auth.js` bevatten de bijbehorende features.
 - `static/js/bootstrap.js` start de app nadat de andere scripts geladen zijn.
 
-De scripts worden als klassieke scripts in vaste volgorde geladen, zodat bestaande inline HTML-handlers blijven werken. De Docker-image neemt de CSS, iconen en JavaScript-bestanden expliciet op; Docker Compose blijft alleen de database persistent mounten.
+De scripts worden als klassieke scripts in vaste volgorde geladen, zodat bestaande inline HTML-handlers blijven werken. De Docker-image neemt de CSS, iconen, background en JavaScript-bestanden expliciet op; Docker Compose blijft alleen de database persistent mounten.
 
 Een nieuw deck start op powerlevel 2 en de eigenaar kan dit bij registratie aanpassen. In de Vote-tab kiest een speler eerst een deckeigenaar en ziet daarna alleen diens actieve decks. Iedere stem wordt toegevoegd aan een append-only logfile; voor het huidige powerlevel telt per niet-eigenaar alleen diens nieuwste stem mee. Het zichtbare powerlevel is het gemiddelde van die stemmen, naar boven afgerond. Zolang er geen stemmen zijn, blijft het ingestelde deckpowerlevel staan. In de persoonlijke statistieken toont de tegel per deck het huidige powerlevel en de nieuwste stemmen. Ook toont hij het gemiddelde van ieders nieuwste stem over alle decks van de geselecteerde speler. Klik op een commander om de volledige stemgeschiedenis in een grafiek te bekijken.
 

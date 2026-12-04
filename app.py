@@ -9,6 +9,14 @@ from werkzeug.security import check_password_hash, generate_password_hash
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "edh-playgroup-secret-change-me")
 
+
+@app.after_request
+def cache_background_assets(response):
+    if request.path.startswith("/static/background/") and response.status_code in (200, 304):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
+
+
 DB_PATH = os.environ.get("DB_PATH", "mtg_tracker.db")
 DEFAULT_ACCOUNT_PASSWORD = "edh1234"
 
