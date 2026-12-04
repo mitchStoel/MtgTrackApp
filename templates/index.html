@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261204-3" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261204-18" />
 </head>
 <body data-active-tab="log">
 
@@ -58,7 +58,9 @@
   <div class="header-account-actions">
     <span style="font-size:0.95rem; color:var(--muted);" id="headerGameCount">0 Games</span>
     <span id="headerCurrentAccount" class="header-current-account" hidden></span>
-    <button type="button" class="small secondary" onclick="switchTab('settings')" style="margin-top:0;">⚙️ Instellingen</button>
+    <button type="button" class="header-settings-button" aria-label="Instellingen" title="Instellingen" onclick="switchTab('settings')">
+      <span aria-hidden="true">⚙</span>
+    </button>
   </div>
 </header>
 
@@ -96,7 +98,7 @@
         </div>
         <div style="flex:1;">
           <label>Total Turns</label>
-          <input type="number" id="gameTurns" min="1" max="99" placeholder="e.g. 9" />
+          <input type="number" id="gameTurns" min="1" max="99" placeholder="bijv. 9" />
         </div>
       </div>
 
@@ -128,7 +130,7 @@
       <input type="hidden" id="editDeckId" value="" />
 
       <label>Owner Name</label>
-      <input type="text" id="deckOwner" list="ownerSuggestions" placeholder="e.g. Alex" />
+      <input type="text" id="deckOwner" list="ownerSuggestions" placeholder="bijv. Alex" />
       <datalist id="ownerSuggestions"></datalist>
 
       <label>Main Commander (Scryfall Search)</label>
@@ -146,7 +148,7 @@
       <div class="status-toggle-box" id="deckStatusBox" style="display:none;">
         <div>
           <div style="font-weight:700; color:var(--parchment); display:flex; align-items:center; gap:6px;">
-            <img src="/static/icons/inactive.png" alt="inactive" class="icon-inactive" onerror="this.style.display='none';" />
+            <img src="/static/icons/inactive.png" alt="inactief" class="icon-inactive" onerror="this.style.display='none';" />
             Deck op non-actief zetten
           </div>
           <div style="font-size:0.86rem; color:var(--muted);">Vink aan als dit deck uit elkaar gehaald is.</div>
@@ -157,22 +159,22 @@
       <div class="mana-identity-row">
         <div class="mana-identity-field">
           <label for="deckMana">Mana Cost</label>
-          <input type="text" id="deckMana" readonly placeholder="Select a commander" />
+          <input type="text" id="deckMana" readonly placeholder="Selecteer een commander" />
           <div id="manaCostIconsPreview" class="mana-cost-icons-preview"></div>
         </div>
         <div class="mana-identity-field">
           <label>Color Identity</label>
           <input type="hidden" id="deckColorIdentity" value="" />
           <div id="activeColorIdentityPreview" class="color-identity-preview">
-            <em>Colorless / Geen gekozen</em>
+            <em>Kleurloos / Geen gekozen</em>
           </div>
         </div>
       </div>
 
       <label style="margin-top:14px;">Alternative Commanders (from the 99)</label>
-      <div class="form-hint">These stay alternatives and never replace the main commander, even when played more often. Choose the commander used for each game when logging it.</div>
+      <div class="form-hint">Deze alternatieven vervangen nooit de hoofdcommander, ook niet als ze vaker worden gespeeld. Selecteer bij het registreren van een game welke commander is gebruikt.</div>
       <div class="autocomplete-wrap">
-        <input type="text" id="alternativeCommanderSearch" autocomplete="off" placeholder="Search alternative commander on Scryfall..." oninput="onCommanderInput(3, this.value)" />
+        <input type="text" id="alternativeCommanderSearch" autocomplete="off" placeholder="Zoek een alternatieve commander op Scryfall..." oninput="onCommanderInput(3, this.value)" />
         <div id="cmdSuggestions_3" class="autocomplete-list"></div>
       </div>
       <div id="alternativeCommanderList" class="alternative-commander-list"></div>
@@ -190,7 +192,7 @@
     <div class="card">
       <h2>Manage Win Conditions</h2>
       <div style="display:flex; gap:8px;">
-        <input type="text" id="newWinconName" placeholder="Add new win condition..." />
+        <input type="text" id="newWinconName" placeholder="Nieuwe winconditie toevoegen..." />
         <button type="button" class="small" onclick="addWincon()">Add</button>
       </div>
       <div id="winconList" style="margin-top:10px;"></div>
@@ -245,13 +247,17 @@
 
   <!-- TAB 3: STATS / DASHBOARD -->
   <div id="tab-stats" class="tab-content">
-    <div class="card" style="padding:12px 16px;">
-      <div class="stats-filter-row">
-        <span class="stats-filter-label">Time Period:</span>
+    <div class="stats-controls-card">
+      <div class="stats-dashboard-header">
         <div class="pod-toggle-group">
           <button type="button" id="podFilterBtn_all" onclick="setStatsPodFilter('all')">All Pods</button>
-          <button type="button" id="podFilterBtn_3" aria-label="Show statistics for 3-player games" onclick="setStatsPodFilter('3')">3</button>
-          <button type="button" id="podFilterBtn_4" class="active" aria-label="Show statistics for 4-player games" onclick="setStatsPodFilter('4')">4</button>
+          <button type="button" id="podFilterBtn_3" aria-label="Toon statistieken voor games met 3 spelers" onclick="setStatsPodFilter('3')">3</button>
+          <button type="button" id="podFilterBtn_4" class="active" aria-label="Toon statistieken voor games met 4 spelers" onclick="setStatsPodFilter('4')">4</button>
+        </div>
+        <div class="stats-title-wrap">
+          <select id="statsViewSelect" class="stats-view-select" aria-label="Choose overall or player stats" onchange="handleStatsViewChange()">
+            <option value="overall" selected>Overall</option>
+          </select>
         </div>
         <select id="timePeriodFilter" class="stats-time-filter" onchange="loadStats()">
           <option value="all" selected>All Time</option>
@@ -263,27 +269,27 @@
       </div>
     </div>
 
-    <div class="sub-tabs">
-      <button id="subBtnTotal" class="active" onclick="switchStatsView('total')">Pod Totals</button>
-      <button id="subBtnPlayer" onclick="switchStatsView('player')">Player Profiles</button>
-    </div>
-
     <!-- TOTAL VIEW -->
     <div id="stats-total">
-      <div class="kpi-grid">
-        <div class="kpi-box">
-          <div class="kpi-val" id="kpiTotalGames">0</div>
-          <div class="kpi-lbl">Games Played</div>
+      <div class="stats-highlights">
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value" id="kpiTotalGames">0</strong>
+          <span class="stats-highlight-label">Played Games</span>
+          <small class="stats-highlight-detail"><span id="kpiAvgTurns">0</span> Avg. Turns / Game</small>
         </div>
-        <div class="kpi-box">
-          <div class="kpi-val" id="kpiAvgTurns">0</div>
-          <div class="kpi-lbl">Avg. Turns / Game</div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value" id="kpiTotalDecks">0</strong>
+          <span class="stats-highlight-label">Decks</span>
+        </div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value" id="kpiTotalWins">0</strong>
+          <span class="stats-highlight-label">Wins</span>
         </div>
       </div>
 
       <div class="card">
         <h2>Player Leaderboard</h2>
-        <p class="player-wins-caption">Share of total wins in the selected filters</p>
+        <p class="player-wins-caption">Aandeel in het totale aantal overwinningen binnen de geselecteerde filters.</p>
         <div id="playerWinsPieChart" class="player-wins-chart"></div>
         <table>
           <thead>
@@ -300,7 +306,7 @@
 
       <div class="card">
         <h2>Player Winrate by Quarter</h2>
-        <p class="player-wins-caption">Winrate per calendar quarter; total games are shown below each quarter.</p>
+        <p class="player-wins-caption">Winstpercentage per kalenderkwartaal; het totale aantal games staat onder elk kwartaal.</p>
         <div id="playerQuarterlyWinrateChart" class="player-quarterly-chart"></div>
       </div>
 
@@ -364,11 +370,6 @@
 
     <!-- PER-PLAYER VIEW -->
     <div id="stats-player" style="display:none;">
-      <div class="card">
-        <label style="margin-top:0;">Select Player</label>
-        <select id="playerProfileSelect" onchange="renderPlayerProfile()"></select>
-      </div>
-
       <div id="playerProfileContent"></div>
     </div>
   </div>
@@ -378,14 +379,14 @@
     <div class="card vote-intro">
       <span class="vote-eyebrow">Playgroup power rating</span>
       <h2>Vote on decks</h2>
-      <p>Rate active decks owned by other players. Every submission is saved in the vote history. The current level is the rounded-up average of the latest rating from each non-owner who has voted. Until anyone votes, the deck's registered or edited level remains.</p>
+      <p>Beoordeel actieve decks van andere spelers. Je stem wordt opgeslagen in een log. Het powerlevel is het naar boven afgeronde gemiddelde van de meest recente stem van iedere stemmer. Je kunt niet op je eigen decks stemmen. Zolang er nog niet is gestemd, blijft het geregistreerde powerlevel staan.</p>
     </div>
     <div class="card vote-owner-picker">
       <label for="voteOwnerSelect">Choose a player</label>
       <select id="voteOwnerSelect" onchange="loadVoteDecks()">
-        <option value="">Select a deck owner to rate</option>
+        <option value="">Selecteer een deckeigenaar om te beoordelen</option>
       </select>
-      <p>Only active decks owned by the selected player will be shown.</p>
+      <p>Hieronder worden alleen actieve decks van de gekozen speler getoond.</p>
     </div>
     <div id="voteDeckList" class="vote-deck-list" aria-live="polite"></div>
   </div>
@@ -431,14 +432,14 @@
 </nav>
 
 <!-- These classic scripts share state and must load before the app bootstrap. -->
-<script src="/static/js/state.js?v=20261125-2"></script>
-<script src="/static/js/shared-ui.js?v=20261204-2"></script>
-<script src="/static/js/decks.js?v=20261203-2"></script>
-<script src="/static/js/votes.js?v=20261203-3"></script>
+<script src="/static/js/state.js?v=20261204-1"></script>
+<script src="/static/js/shared-ui.js?v=20261204-3"></script>
+<script src="/static/js/decks.js?v=20261204-1"></script>
+<script src="/static/js/votes.js?v=20261204-1"></script>
 <script src="/static/js/games.js?v=20261203-2"></script>
-<script src="/static/js/stats.js?v=20261203-9"></script>
-<script src="/static/js/random-deck-picker.js?v=20261123-4"></script>
-<script src="/static/js/auth.js?v=20261203-3"></script>
+<script src="/static/js/stats.js?v=20261204-7"></script>
+<script src="/static/js/random-deck-picker.js?v=20261204-2"></script>
+<script src="/static/js/auth.js?v=20261204-1"></script>
 <script src="/static/js/bootstrap.js?v=20261203-2"></script>
 
 </body>

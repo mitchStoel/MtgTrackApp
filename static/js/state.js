@@ -58,10 +58,10 @@
     ];
 
   const POWER_LEVELS = {
-    1: { label: "LV. 1", desc: "Casual", text: "#cbd5e1" },
-    2: { label: "LV. 2", desc: "Upgraded", text: "#5eead4" },
-    3: { label: "LV. 3", desc: "Tuned", text: "#d8b4fe" },
-    4: { label: "LV. 4", desc: "Optimized", text: "#fcd34d" },
+    1: { label: "LV. 1", desc: "Recreatief", text: "#cbd5e1" },
+    2: { label: "LV. 2", desc: "Verbeterd", text: "#5eead4" },
+    3: { label: "LV. 3", desc: "Afgestemd", text: "#d8b4fe" },
+    4: { label: "LV. 4", desc: "Geoptimaliseerd", text: "#fcd34d" },
     5: { label: "LV. 5", desc: "cEDH", text: "#fde047" }
   };
 

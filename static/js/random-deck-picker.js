@@ -7,7 +7,7 @@ function createRandomDeckPickerCard(owner) {
   heading.textContent = "Random Deck Picker";
 
   const description = document.createElement("p");
-  description.textContent = "Pick from your active decks for the next game.";
+  description.textContent = "Kies uit je actieve decks voor de volgende game.";
 
   const openButton = document.createElement("button");
   openButton.type = "button";
@@ -39,7 +39,7 @@ async function openRandomDeckPicker(owner) {
   closeButton.type = "button";
   closeButton.className = "small secondary random-deck-picker-close";
   closeButton.textContent = "Close";
-  closeButton.setAttribute("aria-label", "Close deck picker");
+  closeButton.setAttribute("aria-label", "Sluit deckselectie");
   closeButton.addEventListener("click", () => dialog.close());
   header.append(title, closeButton);
 
@@ -56,7 +56,7 @@ async function openRandomDeckPicker(owner) {
   const countInput = document.createElement("input");
   countInput.type = "number";
   countInput.setAttribute("inputmode", "numeric");
-  countInput.setAttribute("aria-label", "Number of decks");
+  countInput.setAttribute("aria-label", "Aantal decks");
   countInput.min = "1";
   countInput.max = String(Math.max(activeDecks.length, 1));
   countInput.value = String(Math.max(1, Math.min(4, activeDecks.length)));
@@ -66,12 +66,12 @@ async function openRandomDeckPicker(owner) {
   decrementButton.type = "button";
   decrementButton.className = "random-deck-picker-stepper-button secondary";
   decrementButton.textContent = "-";
-  decrementButton.setAttribute("aria-label", "Choose one fewer deck");
+  decrementButton.setAttribute("aria-label", "Kies één deck minder");
   const incrementButton = document.createElement("button");
   incrementButton.type = "button";
   incrementButton.className = "random-deck-picker-stepper-button secondary";
   incrementButton.textContent = "+";
-  incrementButton.setAttribute("aria-label", "Choose one more deck");
+  incrementButton.setAttribute("aria-label", "Kies één deck meer");
 
   const countStepper = document.createElement("div");
   countStepper.className = "random-deck-picker-stepper";
@@ -113,28 +113,28 @@ async function openRandomDeckPicker(owner) {
   );
   const selectionGroup = createPickerRadioGroup(
     "pickerMode",
-    "How should we choose?",
+    "Hoe wil je kiezen?",
     [
       {
         value: "random",
         label: "Random",
-        description: "Any matching deck has an equal chance.",
+        description: "Elk passend deck heeft evenveel kans.",
         selected: true
       },
       {
         value: "least_played",
         label: "Least played",
-        description: "Fewer games first; ties are randomized."
+        description: "Decks met de minste gespeelde games komen eerst; bij gelijkstand wordt willekeurig gekozen."
       },
       {
         value: "oldest_played",
         label: "Longest ago",
-        description: "Never-played decks first; ties are randomized."
+        description: "Decks die nog nooit zijn gespeeld staan bovenaan, daarna de decks die het langst geleden zijn gespeeld; bij gelijkstand wordt willekeurig gekozen."
       },
       {
         value: "color_pairing",
         label: "By color pairing",
-        description: "Choose one deck from each distinct color identity."
+        description: "Kies één deck per verschillende kleurenidentiteit."
       }
     ],
     "random-deck-picker-mode-options"
@@ -146,20 +146,20 @@ async function openRandomDeckPicker(owner) {
   const onlyUnwon = document.createElement("input");
   onlyUnwon.type = "checkbox";
   const onlyUnwonText = document.createElement("span");
-  onlyUnwonText.textContent = "Only decks that have never won";
+  onlyUnwonText.textContent = "Alleen decks die nog nooit hebben gewonnen";
   onlyUnwonLabel.append(onlyUnwon, onlyUnwonText);
 
   const hint = document.createElement("p");
   hint.className = "random-deck-picker-hint";
-  hint.textContent = "Only active decks are included. Statistics use all games.";
+  hint.textContent = "Alleen actieve decks worden meegenomen. De statistieken zijn gebaseerd op alle games.";
 
   const status = document.createElement("p");
   status.className = "random-deck-picker-status";
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   status.textContent = activeDecks.length
-    ? "Loading your deck statistics..."
-    : "This player has no active decks.";
+    ? "Deckstatistieken laden..."
+    : "Deze speler heeft geen actieve decks.";
 
   const actions = document.createElement("div");
   actions.className = "random-deck-picker-actions";
@@ -189,20 +189,20 @@ async function openRandomDeckPicker(owner) {
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (!statsByDeckId) {
-      status.textContent = "Deck statistics are still loading.";
+      status.textContent = "De deckstatistieken worden nog geladen.";
       return;
     }
 
     const requestedCount = Number.parseInt(countInput.value, 10);
     if (!Number.isInteger(requestedCount) || requestedCount < 1) {
-      status.textContent = "Choose a deck count greater than zero.";
+      status.textContent = "Kies een aantal decks groter dan nul.";
       return;
     }
 
     const selectedPower = form.querySelector('input[name="pickerPower"]:checked')?.value;
     const selectionMode = form.querySelector('input[name="pickerMode"]:checked')?.value;
     if (!selectedPower || !["random", "least_played", "oldest_played", "color_pairing"].includes(selectionMode)) {
-      status.textContent = "Choose a power level and selection method.";
+      status.textContent = "Kies een powerlevel en een selectiemethode.";
       return;
     }
 
@@ -235,8 +235,8 @@ async function openRandomDeckPicker(owner) {
       ? new Set(candidates.map(deck => getColorIdentityKey(deck.colors))).size
       : candidates.length;
     status.textContent = matchedCount
-      ? `${matchedCount} ${selectionMode === "color_pairing" ? "color combination" : "deck"}${matchedCount === 1 ? "" : "s"} match your filters.`
-      : "No active decks match your filters.";
+      ? `${matchedCount} ${selectionMode === "color_pairing" ? "kleurencombinatie" : "deck"}${matchedCount === 1 ? "" : "s"} ${matchedCount === 1 ? "voldoet" : "voldoen"} aan je filters.`
+      : "Geen actieve decks voldoen aan je filters.";
     renderRandomDeckResults(results, selected, requestedCount, matchedCount, selectionMode);
     results.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
@@ -244,10 +244,10 @@ async function openRandomDeckPicker(owner) {
   try {
     statsByDeckId = await loadLifetimeDeckStats(owner);
     if (!dialog.isConnected) return;
-    status.textContent = `${activeDecks.length} active decks available.`;
+    status.textContent = `${activeDecks.length} actieve decks beschikbaar.`;
     pickButton.disabled = false;
   } catch (error) {
-    status.textContent = `Could not load lifetime deck statistics: ${error.message}`;
+    status.textContent = `De statistieken over alle games konden niet worden geladen: ${error.message}`;
     status.classList.add("error");
   }
 }
@@ -294,12 +294,12 @@ function createPickerRadioGroup(name, legendText, options, groupClass) {
 async function loadLifetimeDeckStats(owner) {
   const response = await fetch("/api/stats?min_games=1&period=all&pod_size=all");
   if (!response.ok) {
-    throw new Error(`Stats request failed with HTTP ${response.status}.`);
+    throw new Error(`Het laden van statistieken is mislukt (HTTP ${response.status}).`);
   }
 
   const data = await response.json();
   if (!data.player_profiles) {
-    throw new Error("The stats response did not contain player profiles.");
+    throw new Error("Het statistiekenantwoord bevat geen spelersprofielen.");
   }
 
   const profile = data.player_profiles[owner];
@@ -393,7 +393,7 @@ function renderRandomDeckResults(container, selectedDecks, requestedCount, match
     const playedDate = deck.lastPlayedAt
       ? `Last played ${formatPickerDate(deck.lastPlayedAt)}`
       : "Never played";
-    metadata.textContent = `${deck.gamesPlayed} games · ${deck.wins} wins · ${playedDate}`;
+    metadata.textContent = `${deck.gamesPlayed} games · ${deck.wins} ${deck.wins === 1 ? "overwinning" : "overwinningen"} · ${playedDate}`;
 
     const details = document.createElement("div");
     details.className = "random-deck-picker-result-details";

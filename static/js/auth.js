@@ -215,12 +215,15 @@
 
   async function saveUserPreferences() {
     if (!currentAccountOwner) return;
+    const statsSelection = document.getElementById("statsViewSelect").value;
     const body = {
       deck_sort_by: document.getElementById("deckSortBy").value,
       deck_status_filter: document.getElementById("deckStatusFilter").value,
       deck_power_filter: document.getElementById("deckPowerFilter").value,
       deck_owner_filter: document.getElementById("deckOwnerFilter").value,
-      personal_stats_name: document.getElementById("playerProfileSelect").value
+      personal_stats_name: statsSelection.startsWith("player:")
+        ? statsSelection.slice("player:".length)
+        : userPreferences.personal_stats_name || ""
     };
     const res = await fetch("/api/auth/preferences", {
       method: "PUT",
@@ -235,6 +238,6 @@
     userPreferences = body;
   }
 
-  ["deckSortBy", "deckStatusFilter", "deckPowerFilter", "deckOwnerFilter", "playerProfileSelect"]
+  ["deckSortBy", "deckStatusFilter", "deckPowerFilter", "deckOwnerFilter", "statsViewSelect"]
     .forEach(id => document.getElementById(id).addEventListener("change", saveUserPreferences));
 

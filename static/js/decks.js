@@ -346,7 +346,7 @@
           </div>
         </td>
       </tr>`;
-    }).join("") || `<tr><td colspan="4" style="color:var(--muted);">No decks found.</td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--muted);">Geen decks gevonden.</td></tr>`;
   }
 
   function startEditCommander(id) {

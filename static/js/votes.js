@@ -11,12 +11,12 @@
       const ownerResponse = await fetch("/api/votes/owners");
       if (!ownerResponse.ok) {
         const err = await ownerResponse.json();
-        throw new Error(err.error || "Deck owners could not be loaded.");
+        throw new Error(err.error || "Deckeigenaren konden niet worden geladen.");
       }
       const owners = await ownerResponse.json();
       const previousOwner = ownerSelect.value;
       ownerSelect.replaceChildren(new Option(
-        owners.length ? "Select a deck owner to rate" : "No other active deck owners",
+        owners.length ? "Selecteer een deckeigenaar om te beoordelen" : "Geen andere actieve deckeigenaren",
         ""
       ));
       owners.forEach(owner => ownerSelect.add(new Option(owner, owner)));
@@ -26,8 +26,8 @@
       if (!ownerSelect.value) {
         showVoteMessage(
           owners.length
-            ? "Choose a player above to see their active decks."
-            : "There are no active decks owned by other players to vote on."
+            ? "Kies hierboven een speler om diens actieve decks te bekijken."
+            : "Er zijn geen actieve decks van andere spelers om op te stemmen."
         );
         return;
       }
@@ -35,18 +35,18 @@
       const res = await fetch(`/api/votes?owner=${encodeURIComponent(ownerSelect.value)}`);
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || "Decks could not be loaded.");
+        throw new Error(err.error || "Decks konden niet worden geladen.");
       }
       const decks = await res.json();
       if (requestId !== voteDeckLoadRequest) return;
       if (!decks.length) {
-        showVoteMessage("The selected player has no active decks to vote on.");
+        showVoteMessage("De gekozen speler heeft geen actieve decks om op te stemmen.");
         return;
       }
       decks.forEach(deck => container.appendChild(createPowerVoteCard(deck)));
     } catch (error) {
       if (requestId === voteDeckLoadRequest) {
-        showVoteMessage(error.message || "Could not connect to load decks for voting.");
+        showVoteMessage(error.message || "Er kon geen verbinding worden gemaakt om decks voor het stemmen te laden.");
       }
     }
   }
@@ -71,13 +71,13 @@
       : deck.commander_1;
     const owner = document.createElement("div");
     owner.className = "vote-deck-owner";
-    owner.textContent = `Owned by ${deck.owner}`;
+    owner.textContent = `Eigenaar: ${deck.owner}`;
     deckDetails.append(title, owner);
 
     heading.appendChild(deckDetails);
 
     const currentLevel = Math.min(5, Math.max(1, Number(deck.power_level) || 2));
-    const latestLevel = deck.my_vote ? `LV. ${deck.my_vote}` : "Not rated yet";
+    const latestLevel = deck.my_vote ? `LV. ${deck.my_vote}` : "Nog niet beoordeeld";
     const ratings = document.createElement("div");
     ratings.className = "vote-deck-ratings";
     ratings.append(
@@ -88,7 +88,7 @@
     const status = document.createElement("div");
     status.className = "vote-deck-status";
     const voteProgress = document.createElement("span");
-    voteProgress.textContent = `${deck.vote_count} of ${deck.eligible_count} eligible players voted`;
+    voteProgress.textContent = `${deck.vote_count} van ${deck.eligible_count} stemgerechtigde spelers ${deck.vote_count === 1 ? "heeft" : "hebben"} gestemd`;
     status.appendChild(voteProgress);
 
     const newestVoteLabel = document.createElement("div");
@@ -98,7 +98,7 @@
     const choices = document.createElement("div");
     choices.className = "vote-level-choices";
     choices.setAttribute("role", "group");
-    choices.setAttribute("aria-label", `Choose a power level for ${deck.commander_1}`);
+    choices.setAttribute("aria-label", `Kies een powerlevel voor ${deck.commander_1}`);
     const choiceButtons = [];
     let selectedLevel = deck.my_vote ? Number(deck.my_vote) : null;
 
@@ -166,18 +166,18 @@
         body: JSON.stringify({ power_level: powerLevel })
       });
     } catch (error) {
-      showToast("Could not connect to save your vote.", true);
+      showToast("Er kon geen verbinding worden gemaakt om je stem op te slaan.", true);
       button.disabled = false;
       return;
     }
     if (!res.ok) {
       const err = await res.json();
-      showToast(err.error || "Vote could not be saved.", true);
+      showToast(err.error || "De stem kon niet worden opgeslagen.", true);
       button.disabled = false;
       return;
     }
 
     const result = await res.json();
-    showToast(`Vote saved. Deck power level is now ${result.power_level}.`);
+    showToast(`Stem opgeslagen. Het powerlevel van het deck is nu ${result.power_level}.`);
     await Promise.all([loadVoteDecks(), loadCommanders()]);
   }

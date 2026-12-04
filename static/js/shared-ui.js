@@ -4,8 +4,8 @@
     return `
       <img
         src="/static/icons/mana/mana-${cleanToken}.png"
-        alt="Mana ${cleanToken}"
-        title="Mana ${cleanToken}"
+        alt="Manasymbool ${cleanToken}"
+        title="Manasymbool ${cleanToken}"
         width="${size}"
         height="${size}"
         class="icon-img icon-mana"
@@ -43,9 +43,9 @@
 
   function renderInactiveBadge() {
     return `
-      <span class="inactive-badge" title="Deck is uit elkaar gehaald (non-actief)">
-        <img src="/static/icons/inactive.png" alt="inactive" class="icon-inactive" onerror="this.style.display='none';" />
-        inactive
+      <span class="inactive-badge" title="Deck is uit elkaar gehaald (inactief)">
+        <img src="/static/icons/inactive.png" alt="inactief" class="icon-inactive" onerror="this.style.display='none';" />
+        inactief
       </span>
     `;
   }

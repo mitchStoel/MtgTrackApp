@@ -33,17 +33,17 @@ let actualCommanderStatsPage = 0;
 
     const image = document.createElement("img");
     image.className = "color-combo-card-image";
-    image.alt = `${card.name} card image`;
+    image.alt = `Kaartafbeelding van ${card.name}`;
     image.loading = "lazy";
     imageLink.appendChild(image);
 
     const status = document.createElement("p");
     status.className = "color-combo-card-status";
-    status.textContent = "Loading image from Scryfall...";
+    status.textContent = "Afbeelding laden vanaf Scryfall...";
     image.addEventListener("error", () => {
       imageLink.hidden = true;
       status.hidden = false;
-      status.textContent = `Scryfall image failed to load for ${card.name}.`;
+      status.textContent = `De afbeelding van ${card.name} kon niet worden geladen vanaf Scryfall.`;
     });
 
     tile.append(heading, imageLink, status);
@@ -77,7 +77,7 @@ let actualCommanderStatsPage = 0;
       const imageUris = card.image_uris || card.card_faces?.find(face => face.image_uris)?.image_uris;
       const imageUrl = imageUris?.normal || imageUris?.small;
       if (!imageUrl) {
-        throw new Error("No card image was returned.");
+        throw new Error("Er is geen kaartafbeelding gevonden.");
       }
 
       imageLink.href = card.scryfall_uri || scryfallSearchUrl(cardName);
@@ -86,7 +86,7 @@ let actualCommanderStatsPage = 0;
       status.hidden = true;
     } catch (error) {
       status.hidden = false;
-      status.textContent = `Scryfall image unavailable for ${cardName}: ${error.message}`;
+      status.textContent = `De afbeelding van ${cardName} is niet beschikbaar via Scryfall: ${error.message}`;
     }
   }
 
@@ -133,7 +133,7 @@ let actualCommanderStatsPage = 0;
     title.textContent = `${combo.name} (${combo.key}) Commanders`;
 
     const subtitle = document.createElement("p");
-    subtitle.textContent = `${owner} · ${matchingDecks.length} registered ${matchingDecks.length === 1 ? "deck" : "decks"}`;
+    subtitle.textContent = `${owner} · ${matchingDecks.length} geregistreerd${matchingDecks.length === 1 ? "" : "e"} ${matchingDecks.length === 1 ? "deck" : "decks"}`;
 
     header.append(backButton, title, subtitle);
     page.appendChild(header);
@@ -142,7 +142,7 @@ let actualCommanderStatsPage = 0;
     if (!matchingDecks.length) {
       const empty = document.createElement("p");
       empty.className = "color-combo-empty";
-      empty.textContent = "This player has no decks with this color identity.";
+      empty.textContent = "Deze speler heeft geen decks met deze kleurenidentiteit.";
       page.appendChild(empty);
     }
 
@@ -160,7 +160,7 @@ let actualCommanderStatsPage = 0;
       if ((deck.is_active ?? 1) === 0) {
         const inactive = document.createElement("span");
         inactive.className = "inactive-badge";
-        inactive.textContent = "Inactive";
+        inactive.textContent = "Inactief";
         deckHeader.appendChild(inactive);
       }
 
@@ -192,11 +192,26 @@ let actualCommanderStatsPage = 0;
 
 // Stats navigation and player wins chart
   function switchStatsView(view) {
-    document.getElementById("subBtnTotal").classList.toggle("active", view === "total");
-    document.getElementById("subBtnPlayer").classList.toggle("active", view === "player");
     document.getElementById("stats-total").style.display = view === "total" ? "block" : "none";
     document.getElementById("stats-player").style.display = view === "player" ? "block" : "none";
   }
+
+function getSelectedProfileOwner() {
+  const selection = document.getElementById("statsViewSelect").value;
+  return selection.startsWith("player:") ? selection.slice("player:".length) : "";
+}
+
+function handleStatsViewChange() {
+  const selector = document.getElementById("statsViewSelect");
+  const owner = getSelectedProfileOwner();
+  switchStatsView(owner ? "player" : "total");
+  if (owner) {
+    renderPlayerProfile();
+  } else {
+    document.body.removeAttribute("data-player-color-preference");
+  }
+  if (document.activeElement === selector) selector.blur();
+}
 
 function getPlayerChartColorMap(additionalOwners = []) {
   const quarterlyOwners = statsData?.quarterly_player_stats?.series?.map(player => player.owner) || [];
@@ -209,13 +224,13 @@ function getPlayerChartColorMap(additionalOwners = []) {
 }
 
   function openPlayerProfile(owner) {
-    const select = document.getElementById("playerProfileSelect");
-    const option = Array.from(select.options).find(item => item.value === owner);
+    const select = document.getElementById("statsViewSelect");
+    const value = `player:${owner}`;
+    const option = Array.from(select.options).find(item => item.value === value);
     if (!option) return;
 
-    select.value = owner;
-    switchStatsView("player");
-    renderPlayerProfile();
+    select.value = value;
+    handleStatsViewChange();
   }
 
   function renderPlayerWinsPie(players) {
@@ -225,7 +240,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
     if (!players.length) {
       const empty = document.createElement("div");
       empty.className = "player-wins-empty";
-      empty.textContent = "No player wins in this period.";
+      empty.textContent = "Geen overwinningen in deze periode.";
       container.appendChild(empty);
       return;
     }
@@ -238,7 +253,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
     const playerColors = getPlayerChartColorMap(players.map(player => player.owner));
     svg.setAttribute("viewBox", "0 0 200 200");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", `Player share of ${totalWins} total wins`);
+    svg.setAttribute("aria-label", `Aandeel per speler in ${totalWins} overwinningen in totaal`);
 
     const clickableSlice = (element, player, percentage) => {
       const color = playerColors.get(player.owner);
@@ -250,7 +265,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
       element.setAttribute("role", "button");
       element.setAttribute(
         "aria-label",
-        `${player.owner}: ${player.wins} wins, ${percentage.toFixed(1)}% of total wins. Open player profile.`
+        `${player.owner}: ${player.wins} ${player.wins === 1 ? "overwinning" : "overwinningen"}, ${percentage.toFixed(1)}% van alle overwinningen. Open het spelersprofiel.`
       );
       element.classList.add("player-wins-slice");
       element.addEventListener("click", openProfile);
@@ -262,7 +277,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
       });
 
       const title = document.createElementNS(svgNamespace, "title");
-      title.textContent = `${player.owner}: ${player.wins} wins (${percentage.toFixed(1)}%)`;
+      title.textContent = `${player.owner}: ${player.wins} ${player.wins === 1 ? "overwinning" : "overwinningen"} (${percentage.toFixed(1)}%)`;
       element.appendChild(title);
     };
 
@@ -283,7 +298,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
       emptyText.setAttribute("text-anchor", "middle");
       emptyText.setAttribute("dominant-baseline", "middle");
       emptyText.setAttribute("fill", "#a69f92");
-      emptyText.textContent = "No wins";
+      emptyText.textContent = "Geen overwinningen";
       svg.appendChild(emptyText);
     } else if (activePlayers.length === 1) {
       const player = activePlayers[0];
@@ -337,7 +352,7 @@ function getPlayerChartColorMap(additionalOwners = []) {
 
       const value = document.createElement("span");
       value.className = "player-wins-legend-value";
-      value.textContent = `${player.wins} ${player.wins === 1 ? "win" : "wins"} · ${percentage.toFixed(1)}%`;
+      value.textContent = `${player.wins} ${player.wins === 1 ? "overwinning" : "overwinningen"} · ${percentage.toFixed(1)}%`;
 
       item.append(swatch, name, value);
       legend.appendChild(item);
@@ -357,7 +372,7 @@ function renderPlayerQuarterlyWinrateChart(data) {
   if (!quarters.length || !series.length) {
     const empty = document.createElement("div");
     empty.className = "player-quarterly-empty";
-    empty.textContent = "No quarterly winrate data for this period.";
+    empty.textContent = "Geen kwartaalgegevens over winstpercentages voor deze periode.";
     container.appendChild(empty);
     return;
   }
@@ -378,7 +393,7 @@ function renderPlayerQuarterlyWinrateChart(data) {
   svg.setAttribute("width", chartWidth);
   svg.setAttribute("height", chartHeight);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Player winrate per calendar quarter");
+  svg.setAttribute("aria-label", "Winstpercentage per speler per kalenderkwartaal");
 
   [0, 25, 50, 75, 100].forEach(rate => {
     const y = yForRate(rate);
@@ -469,7 +484,7 @@ function renderPlayerQuarterlyWinrateChart(data) {
         circle.setAttribute("stroke", "#101722");
         circle.setAttribute("stroke-width", "2");
         const title = document.createElementNS(svgNamespace, "title");
-        title.textContent = `${player.owner} · ${quarters[point.index]}: ${point.value.winrate}% (${point.value.wins} wins / ${point.value.games} games); ${totalGames[point.index] || 0} games in quarter`;
+        title.textContent = `${player.owner} · ${quarters[point.index]}: ${point.value.winrate}% (${point.value.wins} overwinningen / ${point.value.games} games); ${totalGames[point.index] || 0} games in dit kwartaal`;
         circle.appendChild(title);
         svg.appendChild(circle);
       });
@@ -515,15 +530,15 @@ function renderSeatWinrateChart(seats) {
       <span>25%</span>
       <span>0%</span>
     </div>
-    <div class="seat-winrate-bars" role="img" aria-label="Seat order winrate bar chart">
+    <div class="seat-winrate-bars" role="img" aria-label="Staafdiagram van winstpercentages per zitplaats">
       ${data.map(seat => `
         <div class="seat-winrate-item" style="--seat-height:${seat.winrate}%">
           <span class="seat-winrate-value">${seat.winrate}%</span>
-          <div class="seat-winrate-track" title="Seat ${seat.seat_order}: ${seat.winrate}% winrate, ${seat.wins} wins in ${seat.games} games">
+          <div class="seat-winrate-track" title="Zitplaats ${seat.seat_order}: ${seat.winrate}% winstpercentage, ${seat.wins} overwinningen in ${seat.games} games">
             <div class="seat-winrate-bar"></div>
             <span class="seat-winrate-games">${seat.games}</span>
           </div>
-          <span class="seat-winrate-label">Seat ${seat.seat_order}</span>
+          <span class="seat-winrate-label">Zitplaats ${seat.seat_order}</span>
         </div>
       `).join("")}
     </div>
@@ -538,7 +553,7 @@ function getActualCommanderAverageWinrate(commanders) {
 
 function renderActualCommanderStatsChart(commanders, showOwner = false, averageWinrate = null) {
   if (!commanders.length) {
-    return `<p class="actual-commander-stats-empty">No games in this period.</p>`;
+    return `<p class="actual-commander-stats-empty">Geen games in deze periode.</p>`;
   }
 
   const average = averageWinrate === null
@@ -552,10 +567,10 @@ function renderActualCommanderStatsChart(commanders, showOwner = false, averageW
         <span class="actual-commander-axis-tick" style="left:50%;">50%</span>
         <span class="actual-commander-axis-tick" style="left:100%;">100%</span>
         <span class="actual-commander-average-marker" style="left:${average}%;">
-          <span>Average ${average.toFixed(1)}%</span>
+          <span>Gemiddeld ${average.toFixed(1)}%</span>
         </span>
       </div>
-      <span class="actual-commander-stats-axis-result">Winrate</span>
+      <span class="actual-commander-stats-axis-result">Winstpercentage</span>
     </div>
   `;
   const rowsHtml = commanders.map(commander => `
@@ -567,7 +582,7 @@ function renderActualCommanderStatsChart(commanders, showOwner = false, averageW
             <span class="actual-commander-stat-pips">${renderPips(commander.colors, 15)}</span>
           </div>
         </div>
-        <div class="actual-commander-stat-bar" title="${commander.winrate}% winrate · ${commander.wins} wins in ${commander.games_played} games">
+        <div class="actual-commander-stat-bar" title="${commander.winrate}% winstpercentage · ${commander.wins} overwinningen in ${commander.games_played} games">
           <span></span>
         </div>
         <div class="actual-commander-stat-result">
@@ -593,11 +608,11 @@ function renderActualCommanderStats(commanders) {
     <div class="actual-commander-stats-pagination">
       <span>${start + 1}-${Math.min(start + pageSize, commanders.length)} of ${commanders.length}</span>
       <div>
-        <button type="button" class="small secondary" aria-label="Previous commander page"
+        <button type="button" class="small secondary" aria-label="Vorige commanderpagina"
           onclick="setActualCommanderStatsPage(${actualCommanderStatsPage - 1})"
           ${actualCommanderStatsPage === 0 ? "disabled" : ""}>&lt;</button>
         <span>${actualCommanderStatsPage + 1} of ${pageCount}</span>
-        <button type="button" class="small secondary" aria-label="Next commander page"
+        <button type="button" class="small secondary" aria-label="Volgende commanderpagina"
           onclick="setActualCommanderStatsPage(${actualCommanderStatsPage + 1})"
           ${actualCommanderStatsPage >= pageCount - 1 ? "disabled" : ""}>&gt;</button>
       </div>
@@ -606,7 +621,7 @@ function renderActualCommanderStats(commanders) {
 
   container.innerHTML = commanders.length
     ? `${renderActualCommanderStatsChart(visibleCommanders, true, averageWinrate)}${paginationHtml}`
-    : `<p class="actual-commander-stats-empty">No games in this period.</p>`;
+    : `<p class="actual-commander-stats-empty">Geen games in deze periode.</p>`;
 }
 
 function setActualCommanderStatsPage(page) {
@@ -675,7 +690,7 @@ function renderRecentGames() {
     `;
   }
 
-  container.innerHTML = (gamesHtml || `<span style="color:var(--muted); font-size:0.96rem;">No recent games in this period.</span>`) + footerHtml;
+  container.innerHTML = (gamesHtml || `<span style="color:var(--muted); font-size:0.96rem;">Geen recente games in deze periode.</span>`) + footerHtml;
 }
 
 function escapeHtml(value) {
@@ -750,8 +765,8 @@ function renderColorComboGrid(
 
     return `
       <button type="button" class="combo-tile ${stateClass} ${highlightClass} ${glowClass}" data-color-key="${combo.key}"
-              title="${combo.name} (${combo.key}) - ${statusLabel} - ${wins} ${wins === 1 ? "win" : "wins"}"
-              aria-label="Show ${combo.name} commanders for ${escapeHtml(owner)}; ${wins} ${wins === 1 ? "win" : "wins"}">
+              title="${combo.name} (${combo.key}) - ${statusLabel} - ${wins} ${wins === 1 ? "overwinning" : "overwinningen"}"
+              aria-label="Toon de ${combo.name}-commanders van ${escapeHtml(owner)}; ${wins} ${wins === 1 ? "overwinning" : "overwinningen"}">
         <span class="combo-pips">${renderPips(combo.colors, 18)}</span>
         <span class="combo-name">${combo.name}</span>
         <span class="combo-status-tag">${statusLabel}</span>
@@ -768,7 +783,7 @@ function renderColorComboGrid(
         </span>
       </div>
       <div class="combo-highlight-controls">
-        <div class="combo-highlight-switch" role="group" aria-label="Highlight color combinations">
+        <div class="combo-highlight-switch" role="group" aria-label="Markeer kleurencombinaties">
           <button type="button" class="combo-highlight-mode ${highlightMode === "won" ? "active" : ""}"
                   data-highlight-mode="won" aria-pressed="${highlightMode === "won"}">won</button>
           <button type="button" class="combo-highlight-mode ${highlightMode === "neverwon" ? "active" : ""}"
@@ -784,6 +799,13 @@ function renderColorComboGrid(
 }
 
 
+function getRegisteredDeckCount(owner = null) {
+  return commanders.filter(deck =>
+    !deck.is_deleted &&
+    (!owner || deck.owner === owner)
+  ).length;
+}
+
 // Stats data and player profile rendering
   async function loadStats() {
     const minGames = document.getElementById("minGamesFilter").value || 1;
@@ -794,6 +816,11 @@ function renderColorComboGrid(
     document.getElementById("headerGameCount").textContent = `${statsData.total_games} Games`;
     document.getElementById("kpiTotalGames").textContent = statsData.total_games;
     document.getElementById("kpiAvgTurns").textContent = statsData.avg_turns;
+    document.getElementById("kpiTotalDecks").textContent = getRegisteredDeckCount();
+    document.getElementById("kpiTotalWins").textContent = statsData.player_stats.reduce(
+      (total, player) => total + (Number(player.wins) || 0),
+      0
+    );
 
     const leaderboard = document.getElementById("playerLeaderboardBody");
     leaderboard.innerHTML = statsData.player_stats.map((p, index) => `
@@ -803,7 +830,7 @@ function renderColorComboGrid(
         <td>${p.wins}</td>
         <td><strong>${p.winrate}%</strong></td>
       </tr>
-    `).join("") || `<tr><td colspan="4" style="color:var(--muted);">No games in this period.</td></tr>`;
+    `).join("") || `<tr><td colspan="4" style="color:var(--muted);">Geen games in deze periode.</td></tr>`;
     leaderboard.querySelectorAll(".player-leaderboard-link").forEach(button => {
       button.addEventListener("click", () => {
         const player = statsData.player_stats[Number(button.dataset.playerIndex)];
@@ -819,7 +846,7 @@ function renderColorComboGrid(
         <td>${c.games_played}</td>
         <td>${c.wins}</td>
       </tr>
-    `).join("") || `<tr><td colspan="4" style="color:var(--muted);">No data for this period.</td></tr>`;
+    `).join("") || `<tr><td colspan="4" style="color:var(--muted);">Geen gegevens voor deze periode.</td></tr>`;
 
     document.getElementById("topWinrateBody").innerHTML = statsData.top_winrate.map(c => `
       <tr>
@@ -827,7 +854,7 @@ function renderColorComboGrid(
         <td>${c.wins}W - ${c.games_played - c.wins}L</td>
         <td><strong>${c.winrate}%</strong></td>
       </tr>
-    `).join("") || `<tr><td colspan="3" style="color:var(--muted);">No commanders meet minimum games.</td></tr>`;
+    `).join("") || `<tr><td colspan="3" style="color:var(--muted);">Geen commanders voldoen aan het minimumaantal games.</td></tr>`;
 
     actualCommanderStatsPage = 0;
     renderActualCommanderStats(statsData.actual_commander_stats);
@@ -846,21 +873,20 @@ function renderColorComboGrid(
           <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;"></div></div>
         </div>
       `;
-    }).join("") || `<span style="color:var(--muted); font-size:0.96rem;">No games in this period.</span>`;
+    }).join("") || `<span style="color:var(--muted); font-size:0.96rem;">Geen games in deze periode.</span>`;
 
     renderRecentGames();
 
     const owners = Object.keys(statsData.player_profiles);
-    const select = document.getElementById("playerProfileSelect");
+    const select = document.getElementById("statsViewSelect");
     const currentSelection = select.value;
-    select.innerHTML = owners.map(o => `<option value="${o}">${o}</option>`).join("");
-    const preferredOwner = userPreferences.personal_stats_name || currentAccountOwner;
-    if (owners.includes(preferredOwner)) {
-      select.value = preferredOwner;
-    } else if (owners.includes(currentSelection)) {
-      select.value = currentSelection;
-    }
-    renderPlayerProfile();
+    select.innerHTML = "";
+    select.add(new Option("Overall", "overall"));
+    owners.forEach(owner => select.add(new Option(owner, `player:${owner}`)));
+    select.value = owners.some(owner => `player:${owner}` === currentSelection)
+      ? currentSelection
+      : "overall";
+    handleStatsViewChange();
     renderPlayerWinsPie(statsData.player_stats);
   }
 
@@ -905,7 +931,7 @@ function renderColorComboGrid(
 
   function renderPowerLevelVoteHistoryChart(history, commanderName) {
     if (!Array.isArray(history) || history.length === 0) {
-      return `<p class="player-power-level-empty">No vote history has been recorded for this deck.</p>`;
+      return `<p class="player-power-level-empty">Voor dit deck is nog geen stemgeschiedenis vastgelegd.</p>`;
     }
 
     const width = 760;
@@ -950,7 +976,7 @@ function renderColorComboGrid(
       </text>
     `).join("");
     const votePoints = points.map(point => {
-      const description = `${formatPowerVoteTimestamp(point.vote.voted_at)} — ${point.vote.owner}: LV. ${point.level}`;
+      const description = `${formatPowerVoteTimestamp(point.vote.voted_at)} — ${point.vote.owner}: niveau ${point.level}`;
       const color = voterColors.get(point.vote.owner) || "#d9932c";
       return `
         <g>
@@ -972,10 +998,10 @@ function renderColorComboGrid(
 
     return `
       <div class="player-power-level-chart-wrap">
-        <p class="player-power-level-chart-help">Each point is a recorded vote, in chronological order. Hover over a point to see who voted and which level they chose.</p>
+        <p class="player-power-level-chart-help">Elk punt is een uitgebrachte stem, weergegeven in chronologische volgorde. Beweeg over een punt om te zien wie heeft gestemd en welk niveau diegene heeft gekozen.</p>
         <svg class="player-quarterly-chart-svg player-power-level-vote-chart" viewBox="0 0 ${width} ${height}" role="img"
-             aria-label="All power-level votes over time for ${escapeHtml(commanderName)}">
-          <title>Vote history for ${escapeHtml(commanderName)}</title>
+             aria-label="Alle powerlevelstemmen door de tijd heen voor ${escapeHtml(commanderName)}">
+          <title>Stemgeschiedenis van ${escapeHtml(commanderName)}</title>
           ${gridLines}
           ${lineSegments}
           ${votePoints}
@@ -987,17 +1013,30 @@ function renderColorComboGrid(
   }
 
   function renderPlayerProfile() {
-    const owner = document.getElementById("playerProfileSelect").value;
+    const owner = getSelectedProfileOwner();
     const container = document.getElementById("playerProfileContent");
     if (owner !== colorComboProfileOwner) {
       colorComboProfileOwner = owner;
       glowingPlayerColorCombo = null;
     }
     if (!owner || !statsData || !statsData.player_profiles[owner]) {
-      container.innerHTML = `<div class="card">No player data available yet.</div>`;
+      document.body.removeAttribute("data-player-color-preference");
+      container.innerHTML = `<div class="card">Er zijn nog geen spelersgegevens beschikbaar.</div>`;
       return;
     }
     const p = statsData.player_profiles[owner];
+    const deckCount = getRegisteredDeckCount(p.owner);
+    const preferenceColors = ["W", "U", "B", "R", "G"];
+    const preferredColor = preferenceColors.reduce((preferred, color) =>
+      (p.color_counts[color] || 0) > (p.color_counts[preferred] || 0) ? color : preferred,
+      preferenceColors[0]
+    );
+    if ((p.color_counts[preferredColor] || 0) > 0) {
+      document.body.dataset.playerColorPreference = preferredColor;
+    } else {
+      document.body.removeAttribute("data-player-color-preference");
+    }
+
     const colorComboWins = {};
     p.commanders.forEach(deck => {
       const colorKey = getColorIdentityKey(deck.colors);
@@ -1084,7 +1123,7 @@ function renderColorComboGrid(
         return `
           <div class="player-power-level-average">
             <strong>${escapeHtml(rating.owner)}</strong>
-            <span>Avg. ${average}</span>
+            <span>Gem. ${average}</span>
             <small>${rating.deckCount} ${deckLabel}</small>
           </div>
         `;
@@ -1099,27 +1138,27 @@ function renderColorComboGrid(
               <strong>LV. ${vote.power_level}</strong>
             </span>
           `).join("")
-        : `<span class="player-power-level-no-votes">No votes yet</span>`;
+        : `<span class="player-power-level-no-votes">Nog geen stemmen</span>`;
       const deckId = String(deck.id);
-      const voteCountLabel = votes.length === 1 ? "1 vote" : `${votes.length} votes`;
+      const voteCountLabel = votes.length === 1 ? "1 stem" : `${votes.length} stemmen`;
       return `
         <div class="player-power-level-row">
           <button type="button" class="player-power-level-summary" data-deck-id="${deckId}"
                   aria-expanded="false" aria-controls="player-power-level-details-${deckId}"
-                  title="Show deck details">
+                  title="Toon deckdetails">
             <span class="player-power-level-summary-name">
               <strong>${escapeHtml(deck.display_name)}</strong>
-              ${deck.is_active ? "" : `<span class="player-power-level-inactive">Inactive</span>`}
+              ${deck.is_active ? "" : `<span class="player-power-level-inactive">Inactief</span>`}
             </span>
-            <span class="player-power-level-summary-votes">${votes.length ? voteCountLabel : "No votes"}</span>
+            <span class="player-power-level-summary-votes">${votes.length ? voteCountLabel : "Geen stemmen"}</span>
             <span class="player-power-level-current">
-              <span>Current</span>
+              <span>Huidig</span>
               ${getPowerImgHtml(deck.power_level, 26)}
             </span>
           </button>
           <div class="player-power-level-details" id="player-power-level-details-${deckId}" hidden>
             <div class="player-power-level-votes">
-              <span class="player-power-level-votes-label">Latest ratings</span>
+              <span class="player-power-level-votes-label">Meest recente beoordelingen</span>
               <div class="player-power-level-vote-list">${votesHtml}</div>
             </div>
             <div class="player-power-level-history" id="player-power-level-history-${deckId}"
@@ -1147,22 +1186,30 @@ function renderColorComboGrid(
     `).join("");
 
     container.innerHTML = `
-      <div class="kpi-grid">
-        <div class="kpi-box">
-          <div class="kpi-val">${p.games_played}</div>
-          <div class="kpi-lbl">Games Played</div>
+      <div class="stats-highlights">
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${p.games_played}</strong>
+          <span class="stats-highlight-label">Played Games</span>
         </div>
-        <div class="kpi-box">
-          <div class="kpi-val">${p.winrate}%</div>
-          <div class="kpi-lbl">Winrate (${p.wins}W)</div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${deckCount}</strong>
+          <span class="stats-highlight-label">Decks</span>
         </div>
-        <div class="kpi-box">
-          <div class="kpi-val">${p.avg_win_turns || '-'}</div>
-          <div class="kpi-lbl">Avg. Turn on Win</div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${p.wins}</strong>
+          <span class="stats-highlight-label">Wins</span>
         </div>
-        <div class="kpi-box">
-          <div class="kpi-val" style="font-size:1.05rem; padding-top:6px;">${p.favorite_wincon}</div>
-          <div class="kpi-lbl">Signature Wincon</div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${p.winrate}%</strong>
+          <span class="stats-highlight-label">Winrate</span>
+        </div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${p.avg_win_turns || "-"}</strong>
+          <span class="stats-highlight-label">Avg. Turn on Win</span>
+        </div>
+        <div class="stats-highlight">
+          <strong class="stats-highlight-value">${escapeHtml(p.favorite_wincon)}</strong>
+          <span class="stats-highlight-label">Signature Wincon</span>
         </div>
       </div>
 
@@ -1203,15 +1250,15 @@ function renderColorComboGrid(
         <h2>Latest Deck Power Levels</h2>
         <div class="player-power-level-averages">
           <div class="player-power-level-average-heading">
-            <h3>Average latest rating per person</h3>
-            <p>Across ${escapeHtml(p.owner)}'s decks, counting each person's latest vote once per deck.</p>
+            <h3>Gemiddelde meest recente beoordeling per persoon</h3>
+            <p>Per deck van ${escapeHtml(p.owner)} telt de meest recente stem van iedere persoon mee.</p>
           </div>
           <div class="player-power-level-average-list">
-            ${averageRatingsHtml || `<span class="player-power-level-empty">No ratings yet.</span>`}
+            ${averageRatingsHtml || `<span class="player-power-level-empty">Nog geen beoordelingen.</span>`}
           </div>
         </div>
         <div class="player-power-level-list">
-          ${powerLevelDecksHtml || `<p class="player-power-level-empty">No decks registered for this player.</p>`}
+          ${powerLevelDecksHtml || `<p class="player-power-level-empty">Deze speler heeft nog geen decks geregistreerd.</p>`}
         </div>
       </div>
     `;
@@ -1235,7 +1282,7 @@ function renderColorComboGrid(
         detailsPanel.hidden = isExpanded;
         historyPanel.hidden = isExpanded;
         button.setAttribute("aria-expanded", String(!isExpanded));
-        button.title = isExpanded ? "Show deck details" : "Hide deck details";
+        button.title = isExpanded ? "Verberg deckdetails" : "Toon deckdetails";
       });
     });
 
