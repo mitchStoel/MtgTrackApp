@@ -332,6 +332,7 @@ input:focus, select:focus {
   color: var(--parchment);
   font-size: 0.8rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .token-suggestion-abilities {

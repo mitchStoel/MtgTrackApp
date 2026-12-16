@@ -229,12 +229,12 @@
         const type = document.createElement("div");
         type.className = "autocomplete-sub";
         type.textContent = card.type_line || "Token";
-        const stats = document.createElement("div");
-        stats.className = "token-suggestion-stats";
-        stats.textContent = `Power / Toughness: ${getTokenCardStats(card)}`;
         const abilities = document.createElement("div");
         abilities.className = "token-suggestion-abilities";
-        abilities.textContent = `Abilities: ${getTokenCardAbilities(card)}`;
+        abilities.textContent = `${getTokenCardAbilities(card)}`;
+        const stats = document.createElement("div");
+        stats.className = "token-suggestion-stats";
+        stats.textContent = `${getTokenCardStats(card)}`;
         details.append(name, type, stats, abilities);
         item.appendChild(details);
         listEl.appendChild(item);
@@ -261,6 +261,14 @@
     return card.image_uris || card.card_faces?.find(face => face.image_uris)?.image_uris || null;
   }
 
+function getTokenCardAbilities(card) {
+    const faces = card.card_faces || [];
+    return card.oracle_text ||
+      faces.map(face => face.oracle_text).filter(Boolean).join("\n\n") ||
+      (card.keywords || []).join(", ") ||
+      "No abilities listed.";
+  }
+
   function getTokenCardStats(card) {
     const faces = card.card_faces || [];
     if (card.power !== undefined && card.toughness !== undefined) {
@@ -270,14 +278,6 @@
       .filter(face => face.power !== undefined || face.toughness !== undefined)
       .map(face => `${face.power ?? "*"} / ${face.toughness ?? "*"}`)
       .join(" · ") || "Not listed";
-  }
-
-  function getTokenCardAbilities(card) {
-    const faces = card.card_faces || [];
-    return card.oracle_text ||
-      faces.map(face => face.oracle_text).filter(Boolean).join("\n\n") ||
-      (card.keywords || []).join(", ") ||
-      "No abilities listed.";
   }
 
   function openPossibleTokenPreview(index) {
@@ -307,8 +307,9 @@
     if (imageUrl) image.src = imageUrl;
     else image.removeAttribute("src");
 
-    document.getElementById("tokenPreviewStats").textContent = getTokenCardStats(card);
+    
     document.getElementById("tokenPreviewAbilities").textContent = getTokenCardAbilities(card);
+    document.getElementById("tokenPreviewStats").textContent = getTokenCardStats(card);
 
     const duplicate = selectedTokenCards.some(token =>
       token.scryfall_id === card.id || token.name.toLocaleLowerCase() === card.name.toLocaleLowerCase()
