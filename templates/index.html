@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261204-19" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261216-3" />
 </head>
 <body data-active-tab="log">
 
@@ -76,6 +76,36 @@
       <button id="deleteCommanderKeepStatsBtn" type="button" class="secondary" onclick="applyCommanderDelete('delete_keep_stats')">Commander verwijderen, statistieken behouden</button>
       <button id="deactivateCommanderBtn" type="button" class="secondary" onclick="applyCommanderDelete('inactive')">Commander op non-actief zetten</button>
       <button type="button" class="secondary" onclick="closeCommanderDeleteDialog()">Annuleren</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="tokenPreviewDialog" class="token-preview-dialog" aria-labelledby="tokenPreviewTitle">
+  <div class="token-preview-content">
+    <header class="token-preview-header">
+      <div>
+        <h2 id="tokenPreviewTitle">Token preview</h2>
+        <p id="tokenPreviewType"></p>
+      </div>
+    </header>
+    <div class="token-preview-body">
+      <div class="token-preview-image-wrap">
+        <img id="tokenPreviewImage" class="token-preview-image" alt="" />
+        <p id="tokenPreviewImageStatus" class="token-preview-image-status" hidden></p>
+      </div>
+      <div>
+          <h3>Abilities</h3>
+          <p id="tokenPreviewAbilities"></p>
+        </div>
+      <div class="token-preview-details">
+        <div>
+          <p id="tokenPreviewStats"></p>
+        </div>
+      </div>
+    </div>
+    <div class="token-preview-actions">
+      <button id="tokenPreviewAddButton" type="button" onclick="addPossibleTokenFromPreview()">Add this token</button>
+      <button type="button" class="secondary" onclick="closeTokenPreview()">Cancel</button>
     </div>
   </div>
 </dialog>
@@ -178,6 +208,21 @@
         <div id="cmdSuggestions_3" class="autocomplete-list"></div>
       </div>
       <div id="alternativeCommanderList" class="alternative-commander-list"></div>
+
+      <div class="token-editor">
+        <button id="tokenEditorToggle" type="button" class="small ghost token-editor-toggle"
+                aria-expanded="false" onclick="toggleTokenEditor()">✦ Add possible tokens</button>
+        <div id="tokenEditorContent" class="token-editor-content" hidden>
+          <div class="form-hint">Zoek tokenkaarten op Scryfall. Selecteer een resultaat voor de volledige kaartpreview.</div>
+          <label for="possibleTokenSearch">Possible tokens (Scryfall)</label>
+          <div class="autocomplete-wrap">
+            <input type="text" id="possibleTokenSearch" autocomplete="off"
+                   placeholder="Zoek een token, bijv. Treasure..." oninput="onTokenInput(this.value)" />
+            <div id="tokenSuggestions" class="autocomplete-list" role="listbox"></div>
+          </div>
+          <div id="possibleTokenList" class="alternative-commander-list"></div>
+        </div>
+      </div>
 
       <label style="margin-top:14px;">Power Level (1 - 5)</label>
       <input type="hidden" id="deckPowerLevel" value="2" />
@@ -366,7 +411,13 @@
         <h2>Recent Games</h2>
         <div id="recentGamesList"></div>
       </div>
+
+      <div class="card token-overview-entry">
+        <button type="button" class="small secondary" onclick="openTokenOverview()">Token overview</button>
+      </div>
     </div>
+
+    <div id="stats-token-overview" style="display:none;"></div>
 
     <!-- PER-PLAYER VIEW -->
     <div id="stats-player" style="display:none;">
@@ -432,12 +483,12 @@
 </nav>
 
 <!-- These classic scripts share state and must load before the app bootstrap. -->
-<script src="/static/js/state.js?v=20261204-1"></script>
+<script src="/static/js/state.js?v=20261216-2"></script>
 <script src="/static/js/shared-ui.js?v=20261204-3"></script>
-<script src="/static/js/decks.js?v=20261204-1"></script>
+<script src="/static/js/decks.js?v=20261216-3"></script>
 <script src="/static/js/votes.js?v=20261204-1"></script>
 <script src="/static/js/games.js?v=20261203-2"></script>
-<script src="/static/js/stats.js?v=20261204-7"></script>
+<script src="/static/js/stats.js?v=20261216-1"></script>
 <script src="/static/js/random-deck-picker.js?v=20261204-2"></script>
 <script src="/static/js/auth.js?v=20261204-1"></script>
 <script src="/static/js/bootstrap.js?v=20261203-2"></script>

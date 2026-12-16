@@ -145,6 +145,229 @@
     applyCombinedScryfallData();
   }
 
+  function toggleTokenEditor() {
+    const content = document.getElementById("tokenEditorContent");
+    const toggle = document.getElementById("tokenEditorToggle");
+    content.hidden = !content.hidden;
+    toggle.setAttribute("aria-expanded", String(!content.hidden));
+    toggle.textContent = content.hidden ? "✦ Add possible tokens" : "✦ Hide possible tokens";
+    if (!content.hidden) {
+      document.getElementById("possibleTokenSearch").focus();
+    }
+  }
+
+  function onTokenInput(query) {
+    clearTimeout(tokenSearchTimer);
+    const requestId = ++tokenSearchRequestId;
+    tokenSearchCache = [];
+    const listEl = document.getElementById("tokenSuggestions");
+    const searchTerm = query.trim();
+    if (searchTerm.length < 2) {
+      listEl.style.display = "none";
+      listEl.replaceChildren();
+      return;
+    }
+    tokenSearchTimer = setTimeout(() => fetchScryfallTokens(searchTerm, requestId), 260);
+  }
+
+  async function fetchScryfallTokens(query, requestId) {
+    const listEl = document.getElementById("tokenSuggestions");
+    try {
+      const searchQuery = encodeURIComponent(`t:token ${query}`);
+      const response = await fetch(`https://api.scryfall.com/cards/search?q=${searchQuery}&order=name`, {
+        headers: { "Accept": "application/json" }
+      });
+      if (requestId !== tokenSearchRequestId) return;
+      if (response.status === 404) {
+        renderTokenSearchMessage("Geen tokens gevonden.");
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(`Scryfall returned HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      if (requestId !== tokenSearchRequestId) return;
+      const cards = (data.data || [])
+        .filter(card => /\btoken\b/i.test(card.type_line || ""))
+        .slice(0, 8);
+      tokenSearchCache = cards;
+      if (!cards.length) {
+        renderTokenSearchMessage("Geen tokens gevonden.");
+        return;
+      }
+
+      listEl.replaceChildren();
+      cards.forEach((card, index) => {
+        const item = document.createElement("div");
+        item.className = "autocomplete-item token-suggestion-item";
+        item.setAttribute("role", "option");
+        item.tabIndex = 0;
+        item.addEventListener("click", () => openPossibleTokenPreview(index));
+        item.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openPossibleTokenPreview(index);
+          }
+        });
+
+        const imageUris = getTokenCardImageUris(card);
+        if (imageUris) {
+          const image = document.createElement("img");
+          image.className = "token-suggestion-image";
+          image.alt = `Full card preview of ${card.name}`;
+          image.loading = "lazy";
+          image.src = imageUris.small || imageUris.normal || imageUris.large;
+          item.appendChild(image);
+        }
+
+        const details = document.createElement("div");
+        details.className = "token-suggestion-details";
+        const name = document.createElement("div");
+        name.className = "autocomplete-name";
+        name.textContent = card.name;
+        const type = document.createElement("div");
+        type.className = "autocomplete-sub";
+        type.textContent = card.type_line || "Token";
+        const stats = document.createElement("div");
+        stats.className = "token-suggestion-stats";
+        stats.textContent = `Power / Toughness: ${getTokenCardStats(card)}`;
+        const abilities = document.createElement("div");
+        abilities.className = "token-suggestion-abilities";
+        abilities.textContent = `Abilities: ${getTokenCardAbilities(card)}`;
+        details.append(name, type, stats, abilities);
+        item.appendChild(details);
+        listEl.appendChild(item);
+      });
+      listEl.style.display = "block";
+    } catch (error) {
+      if (requestId === tokenSearchRequestId) {
+        renderTokenSearchMessage(`Scryfall token search failed: ${error.message}`);
+      }
+    }
+  }
+
+  function renderTokenSearchMessage(message) {
+    const listEl = document.getElementById("tokenSuggestions");
+    listEl.replaceChildren();
+    const status = document.createElement("div");
+    status.className = "autocomplete-empty";
+    status.textContent = message;
+    listEl.appendChild(status);
+    listEl.style.display = "block";
+  }
+
+  function getTokenCardImageUris(card) {
+    return card.image_uris || card.card_faces?.find(face => face.image_uris)?.image_uris || null;
+  }
+
+  function getTokenCardStats(card) {
+    const faces = card.card_faces || [];
+    if (card.power !== undefined && card.toughness !== undefined) {
+      return `${card.power}/${card.toughness}`;
+    }
+    return faces
+      .filter(face => face.power !== undefined || face.toughness !== undefined)
+      .map(face => `${face.power ?? "*"} / ${face.toughness ?? "*"}`)
+      .join(" · ") || "Not listed";
+  }
+
+  function getTokenCardAbilities(card) {
+    const faces = card.card_faces || [];
+    return card.oracle_text ||
+      faces.map(face => face.oracle_text).filter(Boolean).join("\n\n") ||
+      (card.keywords || []).join(", ") ||
+      "No abilities listed.";
+  }
+
+  function openPossibleTokenPreview(index) {
+    const card = tokenSearchCache[index];
+    if (!card || !/\btoken\b/i.test(card.type_line || "")) {
+      showToast("Selecteer een token uit de Scryfall-resultaten.", true);
+      return;
+    }
+
+    pendingTokenPreview = card;
+    document.getElementById("tokenPreviewTitle").textContent = card.name;
+    document.getElementById("tokenPreviewType").textContent = card.type_line || "Token";
+
+    const image = document.getElementById("tokenPreviewImage");
+    const imageStatus = document.getElementById("tokenPreviewImageStatus");
+    const imageUris = getTokenCardImageUris(card);
+    const imageUrl = imageUris?.large || imageUris?.png || imageUris?.normal;
+    image.alt = `Full card preview of ${card.name}`;
+    image.hidden = !imageUrl;
+    imageStatus.hidden = Boolean(imageUrl);
+    imageStatus.textContent = imageUrl ? "" : "No full card image is available from Scryfall.";
+    image.onerror = () => {
+      image.hidden = true;
+      imageStatus.hidden = false;
+      imageStatus.textContent = `The card image for ${card.name} could not be loaded from Scryfall.`;
+    };
+    if (imageUrl) image.src = imageUrl;
+    else image.removeAttribute("src");
+
+    document.getElementById("tokenPreviewStats").textContent = getTokenCardStats(card);
+    document.getElementById("tokenPreviewAbilities").textContent = getTokenCardAbilities(card);
+
+    const duplicate = selectedTokenCards.some(token =>
+      token.scryfall_id === card.id || token.name.toLocaleLowerCase() === card.name.toLocaleLowerCase()
+    );
+    const addButton = document.getElementById("tokenPreviewAddButton");
+    addButton.disabled = duplicate;
+    addButton.textContent = duplicate ? "Already added to this deck" : "Add this token";
+    document.getElementById("tokenPreviewDialog").showModal();
+  }
+
+  function addPossibleTokenFromPreview() {
+    if (!pendingTokenPreview) return;
+
+    const card = pendingTokenPreview;
+    const duplicate = selectedTokenCards.some(token =>
+      token.scryfall_id === card.id || token.name.toLocaleLowerCase() === card.name.toLocaleLowerCase()
+    );
+    if (duplicate) {
+      showToast(`${card.name} is already listed for this deck.`, true);
+      return;
+    }
+
+    selectedTokenCards.push({ name: card.name, scryfall_id: card.id });
+    tokenSearchRequestId += 1;
+    document.getElementById("possibleTokenSearch").value = "";
+    document.getElementById("tokenSuggestions").style.display = "none";
+    tokenSearchCache = [];
+    renderPossibleTokens();
+    closeTokenPreview();
+  }
+
+  function closeTokenPreview() {
+    const dialog = document.getElementById("tokenPreviewDialog");
+    if (dialog.open) dialog.close();
+    pendingTokenPreview = null;
+  }
+
+  function renderPossibleTokens() {
+    const container = document.getElementById("possibleTokenList");
+    container.replaceChildren();
+    selectedTokenCards.forEach((token, index) => {
+      const item = document.createElement("div");
+      item.className = "alternative-commander-item";
+      const name = document.createElement("span");
+      name.textContent = token.name;
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "remove-alternative-button";
+      removeButton.setAttribute("aria-label", `Remove token ${token.name}`);
+      removeButton.textContent = "×";
+      removeButton.addEventListener("click", () => {
+        selectedTokenCards.splice(index, 1);
+        renderPossibleTokens();
+      });
+      item.append(name, removeButton);
+      container.appendChild(item);
+    });
+  }
+
   function renderAlternativeCards() {
     const container = document.getElementById("alternativeCommanderList");
     container.replaceChildren();
@@ -261,6 +484,7 @@
       document.getElementById("cmdSuggestions_1").style.display = "none";
       document.getElementById("cmdSuggestions_2").style.display = "none";
       document.getElementById("cmdSuggestions_3").style.display = "none";
+      document.getElementById("tokenSuggestions").style.display = "none";
     }
   });
 
@@ -366,6 +590,14 @@
       color_identity: [...alternative.color_identity]
     }));
     renderAlternativeCards();
+    selectedTokenCards = (deck.tokens || []).map(token => ({ ...token }));
+    renderPossibleTokens();
+    const tokenEditorOpen = selectedTokenCards.length > 0;
+    document.getElementById("tokenEditorContent").hidden = !tokenEditorOpen;
+    document.getElementById("tokenEditorToggle").setAttribute("aria-expanded", String(tokenEditorOpen));
+    document.getElementById("tokenEditorToggle").textContent = tokenEditorOpen
+      ? "✦ Hide possible tokens"
+      : "✦ Add possible tokens";
     selectPowerLevel(deck.power_level || 2);
 
     document.getElementById("deckStatusBox").style.display = "flex";
@@ -390,6 +622,17 @@
     document.getElementById("cmdSuggestions_3").style.display = "none";
     document.getElementById("cmdSuggestions_3").innerHTML = "";
     renderAlternativeCards();
+    selectedTokenCards = [];
+    clearTimeout(tokenSearchTimer);
+    tokenSearchRequestId += 1;
+    tokenSearchCache = [];
+    document.getElementById("possibleTokenSearch").value = "";
+    document.getElementById("tokenSuggestions").replaceChildren();
+    document.getElementById("tokenSuggestions").style.display = "none";
+    document.getElementById("tokenEditorContent").hidden = true;
+    document.getElementById("tokenEditorToggle").setAttribute("aria-expanded", "false");
+    document.getElementById("tokenEditorToggle").textContent = "✦ Add possible tokens";
+    renderPossibleTokens();
     clearManaAndIdentity();
     selectPowerLevel(2);
 
@@ -494,7 +737,8 @@
         mana_cost,
         power_level,
         is_active,
-        alternatives: selectedAlternativeCards
+        alternatives: selectedAlternativeCards,
+        tokens: selectedTokenCards
       })
     });
 
@@ -509,6 +753,11 @@
         document.getElementById("alternativeCommanderSearch").value = "";
         selectedAlternativeCards = [];
         renderAlternativeCards();
+        selectedTokenCards = [];
+        renderPossibleTokens();
+        document.getElementById("tokenEditorContent").hidden = true;
+        document.getElementById("tokenEditorToggle").setAttribute("aria-expanded", "false");
+        document.getElementById("tokenEditorToggle").textContent = "✦ Add possible tokens";
         clearManaAndIdentity();
         selectPowerLevel(2);
         showToast("Commander registered!");

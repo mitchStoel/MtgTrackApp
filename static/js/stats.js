@@ -194,6 +194,79 @@ let actualCommanderStatsPage = 0;
   function switchStatsView(view) {
     document.getElementById("stats-total").style.display = view === "total" ? "block" : "none";
     document.getElementById("stats-player").style.display = view === "player" ? "block" : "none";
+    document.getElementById("stats-token-overview").style.display = view === "tokens" ? "block" : "none";
+  }
+
+  async function openTokenOverview() {
+    const container = document.getElementById("stats-token-overview");
+    switchStatsView("tokens");
+    container.replaceChildren();
+
+    const page = document.createElement("section");
+    page.className = "card token-overview-page";
+    const header = document.createElement("div");
+    header.className = "token-overview-header";
+    const backButton = document.createElement("button");
+    backButton.type = "button";
+    backButton.className = "small secondary color-combo-back";
+    backButton.textContent = "Back to stats";
+    backButton.addEventListener("click", closeTokenOverview);
+    const title = document.createElement("h2");
+    title.textContent = "Token overview";
+    header.append(backButton, title);
+
+    const subtitle = document.createElement("p");
+    subtitle.textContent = "Tokens currently registered in active decks.";
+    page.append(header, subtitle);
+    container.appendChild(page);
+
+    const grid = document.createElement("div");
+    grid.className = "color-combo-cards token-overview-grid";
+    const loading = document.createElement("p");
+    loading.className = "color-combo-empty";
+    loading.textContent = "Loading tokens...";
+    page.append(loading, grid);
+
+    try {
+      const response = await fetch("/api/tokens");
+      const tokens = await response.json();
+      if (!response.ok) {
+        throw new Error(tokens.error || `Token overview failed (HTTP ${response.status})`);
+      }
+
+      loading.remove();
+      if (!tokens.length) {
+        const empty = document.createElement("p");
+        empty.className = "color-combo-empty";
+        empty.textContent = "No tokens are registered in active decks.";
+        page.appendChild(empty);
+        return;
+      }
+
+      const cardTiles = [];
+      tokens.forEach(token => {
+        const tile = createScryfallCardTile(
+          token,
+          `${token.decks.length} active ${token.decks.length === 1 ? "deck" : "decks"}`
+        );
+        const decks = document.createElement("p");
+        decks.className = "token-overview-decks";
+        decks.textContent = token.decks
+          .map(deck => `${deck.name} (${deck.owner})`)
+          .join(", ");
+        tile.tile.appendChild(decks);
+        grid.appendChild(tile.tile);
+        cardTiles.push({ name: token.name, ...tile });
+      });
+      loadColorComboImages(cardTiles);
+    } catch (error) {
+      loading.textContent = `Token overview could not be loaded: ${error.message}`;
+      showToast(error.message, true);
+    }
+  }
+
+  function closeTokenOverview() {
+    handleStatsViewChange();
   }
 
 function getSelectedProfileOwner() {

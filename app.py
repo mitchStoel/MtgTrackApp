@@ -194,6 +194,17 @@ def init_db():
             FOREIGN KEY (commander_id) REFERENCES commanders(id) ON DELETE CASCADE
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS commander_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            commander_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            scryfall_id TEXT NOT NULL,
+            UNIQUE (commander_id, name COLLATE NOCASE),
+            UNIQUE (commander_id, scryfall_id),
+            FOREIGN KEY (commander_id) REFERENCES commanders(id) ON DELETE CASCADE
+        )
+    """)
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS win_conditions (
@@ -313,6 +324,54 @@ class CommanderAlternativeError(ValueError):
     def __init__(self, message, status_code=400):
         super().__init__(message)
         self.status_code = status_code
+
+
+class CommanderTokenError(ValueError):
+    pass
+
+
+def _normalize_commander_tokens(tokens):
+    if not isinstance(tokens, list):
+        raise CommanderTokenError("Tokens moeten een lijst zijn")
+
+    normalized = []
+    seen_names = set()
+    seen_scryfall_ids = set()
+    for token in tokens:
+        if not isinstance(token, dict):
+            raise CommanderTokenError("Ongeldig token")
+        raw_name = token.get("name")
+        raw_scryfall_id = token.get("scryfall_id")
+        if not isinstance(raw_name, str) or not isinstance(raw_scryfall_id, str):
+            raise CommanderTokenError("Tokennaam en Scryfall-id zijn verplicht")
+
+        name = raw_name.strip()
+        scryfall_id = raw_scryfall_id.strip()
+        if not name or not scryfall_id:
+            raise CommanderTokenError("Tokennaam en Scryfall-id zijn verplicht")
+
+        normalized_name = name.casefold()
+        normalized_scryfall_id = scryfall_id.casefold()
+        if normalized_name in seen_names or normalized_scryfall_id in seen_scryfall_ids:
+            raise CommanderTokenError(f"{name} staat al bij de tokens")
+        seen_names.add(normalized_name)
+        seen_scryfall_ids.add(normalized_scryfall_id)
+        normalized.append({"name": name, "scryfall_id": scryfall_id})
+    return normalized
+
+
+def _sync_commander_tokens(conn, commander_id, tokens):
+    conn.execute("DELETE FROM commander_tokens WHERE commander_id = ?", (commander_id,))
+    conn.executemany(
+        """
+        INSERT INTO commander_tokens (commander_id, name, scryfall_id)
+        VALUES (?, ?, ?)
+        """,
+        [
+            (commander_id, token["name"], token["scryfall_id"])
+            for token in tokens
+        ]
+    )
 
 
 def _sync_commander_alternatives(conn, commander_id, alternatives, mana_cost, main_names):
@@ -691,6 +750,9 @@ def get_commanders():
     alternative_rows = conn.execute(
         "SELECT * FROM commander_alternatives ORDER BY name COLLATE NOCASE ASC"
     ).fetchall()
+    token_rows = conn.execute(
+        "SELECT * FROM commander_tokens ORDER BY name COLLATE NOCASE ASC"
+    ).fetchall()
     conn.close()
 
     alternatives_by_commander = {}
@@ -698,6 +760,10 @@ def get_commanders():
         alternative = dict(row)
         alternative["color_identity"] = list(alternative["color_identity"])
         alternatives_by_commander.setdefault(row["commander_id"], []).append(alternative)
+    tokens_by_commander = {}
+    for row in token_rows:
+        token = dict(row)
+        tokens_by_commander.setdefault(row["commander_id"], []).append(token)
 
     result = []
     for r in rows:
@@ -707,8 +773,48 @@ def get_commanders():
         item["is_active"] = 1 if item.get("is_active") is None else int(item["is_active"])
         item["is_deleted"] = 1 if item.get("is_deleted") is None else int(item["is_deleted"])
         item["alternatives"] = alternatives_by_commander.get(item["id"], [])
+        item["tokens"] = tokens_by_commander.get(item["id"], [])
         result.append(item)
     return jsonify(result)
+
+
+@app.route("/api/tokens", methods=["GET"])
+@login_required
+def get_active_tokens():
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT t.name, t.scryfall_id, c.owner, c.commander_1, c.commander_2
+        FROM commander_tokens t
+        JOIN commanders c ON c.id = t.commander_id
+        WHERE COALESCE(c.is_deleted, 0) = 0
+          AND COALESCE(c.is_active, 1) = 1
+        ORDER BY t.name COLLATE NOCASE, c.owner COLLATE NOCASE,
+                 c.commander_1 COLLATE NOCASE
+        """
+    ).fetchall()
+    conn.close()
+
+    tokens_by_name = {}
+    for row in rows:
+        key = row["name"].casefold()
+        token = tokens_by_name.setdefault(key, {
+            "name": row["name"],
+            "scryfall_id": row["scryfall_id"],
+            "decks": []
+        })
+        deck_name = row["commander_1"]
+        if row["commander_2"]:
+            deck_name += f" // {row['commander_2']}"
+        token["decks"].append({
+            "owner": row["owner"],
+            "name": deck_name
+        })
+
+    return jsonify(sorted(
+        tokens_by_name.values(),
+        key=lambda token: token["name"].casefold()
+    ))
 
 
 @app.route("/api/votes", methods=["GET"])
@@ -882,7 +988,10 @@ def create_commander():
     power_level = int(data.get("power_level") or 2)
     is_active = 1 if data.get("is_active", True) else 0
     alternatives = data.get("alternatives", [])
-    
+    try:
+        tokens = _normalize_commander_tokens(data.get("tokens", []))
+    except CommanderTokenError as err:
+        return jsonify({"error": str(err)}), 400
 
     if not owner or not cmd1:
         return jsonify({"error": "Owner en Commander Name zijn verplicht"}), 400
@@ -908,6 +1017,7 @@ def create_commander():
         _sync_commander_alternatives(
             conn, new_id, alternatives, mana_cost, [cmd1, cmd2]
         )
+        _sync_commander_tokens(conn, new_id, tokens)
     except CommanderAlternativeError as err:
         conn.rollback()
         conn.close()
@@ -932,6 +1042,12 @@ def update_commander(cmd_id):
     power_level = int(data.get("power_level") or 2)
     is_active = 1 if data.get("is_active", True) else 0
     alternatives = data.get("alternatives")
+    tokens = None
+    if "tokens" in data:
+        try:
+            tokens = _normalize_commander_tokens(data["tokens"])
+        except CommanderTokenError as err:
+            return jsonify({"error": str(err)}), 400
 
     if not owner or not cmd1:
         return jsonify({"error": "Owner en Commander Name zijn verplicht"}), 400
@@ -970,6 +1086,8 @@ def update_commander(cmd_id):
             conn.rollback()
             conn.close()
             return jsonify({"error": str(err)}), err.status_code
+    if tokens is not None:
+        _sync_commander_tokens(conn, cmd_id, tokens)
     conn.commit()
     row = conn.execute("SELECT * FROM commanders WHERE id = ?", (cmd_id,)).fetchone()
     conn.close()

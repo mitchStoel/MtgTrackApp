@@ -12,6 +12,11 @@
   let scryfallTimers = { 1: null, 2: null, 3: null };
   let scryfallResultsCache = { 1: [], 2: [], 3: [] };
   let selectedAlternativeCards = [];
+  let selectedTokenCards = [];
+  let tokenSearchTimer = null;
+  let tokenSearchRequestId = 0;
+  let tokenSearchCache = [];
+  let pendingTokenPreview = null;
 
   const WUBRG_ORDER = ["W", "U", "B", "R", "G"];
   const PLAYER_WIN_CHART_COLORS = [
