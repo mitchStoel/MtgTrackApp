@@ -213,7 +213,15 @@ let actualCommanderStatsPage = 0;
     backButton.addEventListener("click", closeTokenOverview);
     const title = document.createElement("h2");
     title.textContent = "Token overview";
-    header.append(backButton, title);
+    const filterSelect = document.createElement("select");
+    filterSelect.className = "token-overview-filter";
+    filterSelect.setAttribute("aria-label", "Filter tokens by included status");
+    [
+      { value: "all", label: "All tokens" },
+      { value: "included", label: "Included" },
+      { value: "not-included", label: "Not included" }
+    ].forEach(option => filterSelect.add(new Option(option.label, option.value)));
+    header.append(backButton, title, filterSelect);
 
     const subtitle = document.createElement("p");
     subtitle.textContent = "Tokens currently registered in active decks.";
@@ -225,7 +233,10 @@ let actualCommanderStatsPage = 0;
     const loading = document.createElement("p");
     loading.className = "color-combo-empty";
     loading.textContent = "Loading tokens...";
-    page.append(loading, grid);
+    const empty = document.createElement("p");
+    empty.className = "color-combo-empty";
+    empty.hidden = true;
+    page.append(loading, empty, grid);
 
     try {
       const response = await fetch("/api/tokens");
@@ -236,10 +247,7 @@ let actualCommanderStatsPage = 0;
 
       loading.remove();
       if (!tokens.length) {
-        const empty = document.createElement("p");
-        empty.className = "color-combo-empty";
-        empty.textContent = "No tokens are registered in active decks.";
-        page.appendChild(empty);
+        applyTokenOverviewFilter(grid, empty, filterSelect.value, 0);
         return;
       }
 
@@ -249,6 +257,29 @@ let actualCommanderStatsPage = 0;
           token,
           `${token.decks.length} active ${token.decks.length === 1 ? "deck" : "decks"}`
         );
+        const heading = tile.tile.querySelector(".color-combo-card-heading");
+        const nameLink = heading.querySelector(".scryfall-card-link");
+        const role = heading.querySelector(".color-combo-card-role");
+        const headingRow = document.createElement("div");
+        headingRow.className = "token-overview-card-header";
+        const includedLabel = document.createElement("label");
+        includedLabel.className = "token-overview-included";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = Number(token.included) === 1;
+        checkbox.setAttribute(
+          "aria-label",
+          checkbox.checked ? `${token.name} is included` : `Include ${token.name}`
+        );
+        includedLabel.appendChild(checkbox);
+        headingRow.append(nameLink, includedLabel);
+        heading.replaceChildren(headingRow, role);
+        tile.tile.classList.add("token-overview-token");
+        setTokenIncludedTileState(tile.tile, checkbox.checked);
+        checkbox.addEventListener("change", () =>
+          updateTokenIncluded(token, checkbox, tile.tile, grid, empty, filterSelect)
+        );
+
         const decks = document.createElement("p");
         decks.className = "token-overview-decks";
         decks.textContent = token.decks
@@ -258,10 +289,72 @@ let actualCommanderStatsPage = 0;
         grid.appendChild(tile.tile);
         cardTiles.push({ name: token.name, ...tile });
       });
+      filterSelect.addEventListener("change", () =>
+        applyTokenOverviewFilter(grid, empty, filterSelect.value, tokens.length)
+      );
+      applyTokenOverviewFilter(grid, empty, filterSelect.value, tokens.length);
       loadColorComboImages(cardTiles);
     } catch (error) {
       loading.textContent = `Token overview could not be loaded: ${error.message}`;
       showToast(error.message, true);
+    }
+  }
+
+  function setTokenIncludedTileState(tile, included) {
+    tile.dataset.included = included ? "1" : "0";
+    tile.classList.toggle("token-included", included);
+    tile.classList.toggle("token-not-included", !included);
+  }
+
+  function applyTokenOverviewFilter(grid, empty, filter, tokenCount) {
+    let visibleCount = 0;
+    grid.querySelectorAll(".token-overview-token").forEach(tile => {
+      const included = tile.dataset.included === "1";
+      const visible = filter === "all" ||
+        (filter === "included" && included) ||
+        (filter === "not-included" && !included);
+      tile.hidden = !visible;
+      if (visible) visibleCount += 1;
+    });
+
+    empty.hidden = visibleCount > 0;
+    if (visibleCount > 0) return;
+    if (tokenCount === 0) {
+      empty.textContent = "No tokens are registered in active decks.";
+    } else if (filter === "included") {
+      empty.textContent = "No included tokens are registered in active decks.";
+    } else if (filter === "not-included") {
+      empty.textContent = "All active-deck tokens are included.";
+    }
+  }
+
+  async function updateTokenIncluded(token, checkbox, tile, grid, empty, filterSelect) {
+    const included = checkbox.checked;
+    checkbox.disabled = true;
+    try {
+      const response = await fetch("/api/tokens/included", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: token.name, included })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || `Token status could not be saved (HTTP ${response.status})`);
+      }
+
+      token.included = included ? 1 : 0;
+      setTokenIncludedTileState(tile, included);
+      checkbox.setAttribute(
+        "aria-label",
+        included ? `${token.name} is included` : `Include ${token.name}`
+      );
+      applyTokenOverviewFilter(grid, empty, filterSelect.value, grid.children.length);
+      showToast(included ? "Token marked as included." : "Token marked as not included.");
+    } catch (error) {
+      checkbox.checked = !included;
+      showToast(error.message, true);
+    } finally {
+      checkbox.disabled = false;
     }
   }
 

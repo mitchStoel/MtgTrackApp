@@ -62,6 +62,13 @@ def run_migrations(conn):
     if "is_deleted" not in cmd_cols:
         cur.execute("ALTER TABLE commanders ADD COLUMN is_deleted INTEGER DEFAULT 0")
 
+    token_cols = _get_table_columns(cur, "commander_tokens")
+    if "included" not in token_cols:
+        cur.execute(
+            "ALTER TABLE commander_tokens ADD COLUMN included INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (included IN (0, 1))"
+        )
+
     # 2. Migraties voor 'games' (voor het geval een oudere DB kolommen mist)
     game_cols = _get_table_columns(cur, "games")
     if "turns" not in game_cols:
@@ -200,6 +207,7 @@ def init_db():
             commander_id INTEGER NOT NULL,
             name TEXT NOT NULL,
             scryfall_id TEXT NOT NULL,
+            included INTEGER NOT NULL DEFAULT 0 CHECK (included IN (0, 1)),
             UNIQUE (commander_id, name COLLATE NOCASE),
             UNIQUE (commander_id, scryfall_id),
             FOREIGN KEY (commander_id) REFERENCES commanders(id) ON DELETE CASCADE
@@ -361,14 +369,31 @@ def _normalize_commander_tokens(tokens):
 
 
 def _sync_commander_tokens(conn, commander_id, tokens):
+    included_by_name = {}
+    for token in tokens:
+        row = conn.execute(
+            """
+            SELECT COALESCE(MAX(included), 0) AS included
+            FROM commander_tokens
+            WHERE name = ? COLLATE NOCASE
+            """,
+            (token["name"],)
+        ).fetchone()
+        included_by_name[token["name"].casefold()] = int(row["included"])
+
     conn.execute("DELETE FROM commander_tokens WHERE commander_id = ?", (commander_id,))
     conn.executemany(
         """
-        INSERT INTO commander_tokens (commander_id, name, scryfall_id)
-        VALUES (?, ?, ?)
+        INSERT INTO commander_tokens (commander_id, name, scryfall_id, included)
+        VALUES (?, ?, ?, ?)
         """,
         [
-            (commander_id, token["name"], token["scryfall_id"])
+            (
+                commander_id,
+                token["name"],
+                token["scryfall_id"],
+                included_by_name[token["name"].casefold()]
+            )
             for token in tokens
         ]
     )
@@ -784,7 +809,7 @@ def get_active_tokens():
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT t.name, t.scryfall_id, c.owner, c.commander_1, c.commander_2
+        SELECT t.name, t.scryfall_id, t.included, c.owner, c.commander_1, c.commander_2
         FROM commander_tokens t
         JOIN commanders c ON c.id = t.commander_id
         WHERE COALESCE(c.is_deleted, 0) = 0
@@ -801,8 +826,10 @@ def get_active_tokens():
         token = tokens_by_name.setdefault(key, {
             "name": row["name"],
             "scryfall_id": row["scryfall_id"],
+            "included": int(row["included"]),
             "decks": []
         })
+        token["included"] = max(token["included"], int(row["included"]))
         deck_name = row["commander_1"]
         if row["commander_2"]:
             deck_name += f" // {row['commander_2']}"
@@ -815,6 +842,32 @@ def get_active_tokens():
         tokens_by_name.values(),
         key=lambda token: token["name"].casefold()
     ))
+
+
+@app.route("/api/tokens/included", methods=["PUT"])
+@login_required
+def update_token_included():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Tokenstatus is ongeldig"}), 400
+
+    name = data.get("name")
+    included = data.get("included")
+    if not isinstance(name, str) or not name.strip() or type(included) is not bool:
+        return jsonify({"error": "Tokennaam en included-status zijn verplicht"}), 400
+
+    conn = get_db()
+    cursor = conn.execute(
+        "UPDATE commander_tokens SET included = ? WHERE name = ? COLLATE NOCASE",
+        (1 if included else 0, name.strip())
+    )
+    if cursor.rowcount == 0:
+        conn.close()
+        return jsonify({"error": "Token niet gevonden"}), 404
+
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "name": name.strip(), "included": included})
 
 
 @app.route("/api/votes", methods=["GET"])
